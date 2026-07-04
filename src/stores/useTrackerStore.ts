@@ -38,13 +38,13 @@ interface TrackerState {
   
   // Actions
   setApplications: (applications: ApplicationRecord[]) => void;
-  addApplication: (application: Omit<ApplicationRecord, 'id' | 'created_at' | 'updated_at'>) => void;
-  updateApplication: (id: string, updates: Partial<ApplicationRecord>) => void;
-  deleteApplication: (id: string) => void;
+  addApplication: (application: Omit<ApplicationRecord, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  updateApplication: (id: string, updates: Partial<ApplicationRecord>) => Promise<void>;
+  deleteApplication: (id: string) => Promise<void>;
   setCurrentApplication: (application: ApplicationRecord | null) => void;
   
   // 状态管理
-  updateStatus: (id: string, newStatus: JobStatus, notes?: string) => void;
+  updateStatus: (id: string, newStatus: JobStatus, notes?: string) => Promise<void>;
   getValidNextStatuses: (id: string) => JobStatus[];
   
   // 视图控制
@@ -78,51 +78,66 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   
   setApplications: (applications) => set({ applications }),
   
-  addApplication: (application) => {
-    const now = new Date().toISOString();
-    const newApplication: ApplicationRecord = {
-      ...application,
-      id: uuidv4(),
-      status_history: [
-        {
-          status: application.status,
-          timestamp: now,
-          notes: '创建申请记录',
-        },
-      ],
-      created_at: now,
-      updated_at: now,
-    };
-    set((state) => ({
-      applications: [newApplication, ...state.applications],
-    }));
+  addApplication: async (application) => {
+    try {
+      const result = await window.electronAPI.saveTracker(application);
+      const now = new Date().toISOString();
+      const newApplication: ApplicationRecord = {
+        ...application,
+        id: (result as any).id || uuidv4(),
+        status_history: [
+          {
+            status: application.status,
+            timestamp: now,
+            notes: '创建申请记录',
+          },
+        ],
+        created_at: now,
+        updated_at: now,
+      };
+      set((state) => ({
+        applications: [newApplication, ...state.applications],
+      }));
+    } catch (error) {
+      console.error('Failed to save application:', error);
+    }
   },
   
-  updateApplication: (id, updates) => {
-    set((state) => ({
-      applications: state.applications.map((app) =>
-        app.id === id
-          ? { ...app, ...updates, updated_at: new Date().toISOString() }
-          : app
-      ),
-      currentApplication:
-        state.currentApplication?.id === id
-          ? { ...state.currentApplication, ...updates, updated_at: new Date().toISOString() }
-          : state.currentApplication,
-    }));
+  updateApplication: async (id, updates) => {
+    try {
+      await window.electronAPI.updateTracker(id, updates);
+      set((state) => ({
+        applications: state.applications.map((app) =>
+          app.id === id
+            ? { ...app, ...updates, updated_at: new Date().toISOString() }
+            : app
+        ),
+        currentApplication:
+          state.currentApplication?.id === id
+            ? { ...state.currentApplication, ...updates, updated_at: new Date().toISOString() }
+            : state.currentApplication,
+      }));
+    } catch (error) {
+      console.error('Failed to update application:', error);
+    }
   },
   
-  deleteApplication: (id) => {
-    set((state) => ({
-      applications: state.applications.filter((app) => app.id !== id),
-      currentApplication:
-        state.currentApplication?.id === id ? null : state.currentApplication,
-    }));
+  deleteApplication: async (id) => {
+    try {
+      await window.electronAPI.deleteTracker(id);
+      set((state) => ({
+        applications: state.applications.filter((app) => app.id !== id),
+        currentApplication:
+          state.currentApplication?.id === id ? null : state.currentApplication,
+      }));
+    } catch (error) {
+      console.error('Failed to delete application:', error);
+    }
   },
   
   setCurrentApplication: (application) => set({ currentApplication: application }),
   
-  updateStatus: (id, newStatus, notes) => {
+  updateStatus: async (id, newStatus, notes) => {
     const application = get().applications.find((app) => app.id === id);
     if (!application) return;
     
@@ -132,34 +147,39 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       return;
     }
     
-    const now = new Date().toISOString();
-    const statusEntry = {
-      status: newStatus,
-      timestamp: now,
-      notes,
-    };
-    
-    set((state) => ({
-      applications: state.applications.map((app) =>
-        app.id === id
-          ? {
-              ...app,
-              status: newStatus,
-              status_history: [...app.status_history, statusEntry],
-              updated_at: now,
-            }
-          : app
-      ),
-      currentApplication:
-        state.currentApplication?.id === id
-          ? {
-              ...state.currentApplication,
-              status: newStatus,
-              status_history: [...state.currentApplication.status_history, statusEntry],
-              updated_at: now,
-            }
-          : state.currentApplication,
-    }));
+    try {
+      await window.electronAPI.updateTrackerStatus(id, newStatus, notes);
+      const now = new Date().toISOString();
+      const statusEntry = {
+        status: newStatus,
+        timestamp: now,
+        notes,
+      };
+      
+      set((state) => ({
+        applications: state.applications.map((app) =>
+          app.id === id
+            ? {
+                ...app,
+                status: newStatus,
+                status_history: [...app.status_history, statusEntry],
+                updated_at: now,
+              }
+            : app
+        ),
+        currentApplication:
+          state.currentApplication?.id === id
+            ? {
+                ...state.currentApplication,
+                status: newStatus,
+                status_history: [...state.currentApplication.status_history, statusEntry],
+                updated_at: now,
+              }
+            : state.currentApplication,
+      }));
+    } catch (error) {
+      console.error('Failed to update status:', error);
+    }
   },
   
   getValidNextStatuses: (id) => {

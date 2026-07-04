@@ -13,6 +13,11 @@ import {
 import { useUserStore } from './stores/useUserStore';
 import { useCompanyStore } from './stores/useCompanyStore';
 import { useAssessmentStore } from './stores/useAssessmentStore';
+import { useJobScanStore } from './stores/useJobScanStore';
+import { useEvaluationStore } from './stores/useEvaluationStore';
+import { useTrackerStore } from './stores/useTrackerStore';
+import { useInterviewStore } from './stores/useInterviewStore';
+import { useResumeStore } from './stores/useResumeStore';
 import PersonalAssessment from './components/assessment/PersonalAssessment';
 import MBTIQuestionnaire from './components/assessment/MBTIQuestionnaire';
 import BigFiveQuestionnaire from './components/assessment/BigFiveQuestionnaire';
@@ -118,6 +123,11 @@ export default function App() {
     useUserStore.getState().loadFromBackend?.();
     useCompanyStore.getState().loadFromBackend?.();
     useAssessmentStore.getState().loadFromBackend?.();
+    useJobScanStore.getState().loadFromBackend();
+    useEvaluationStore.getState().loadFromBackend();
+    useTrackerStore.getState().loadFromBackend();
+    useInterviewStore.getState().loadFromBackend();
+    useResumeStore.getState().loadFromBackend();
   }, []);
 
   return (

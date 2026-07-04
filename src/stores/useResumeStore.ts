@@ -21,16 +21,16 @@ interface ResumeState {
   
   // Actions - 模板
   setTemplates: (templates: ResumeTemplate[]) => void;
-  addTemplate: (template: Omit<ResumeTemplate, 'id' | 'created_at'>) => void;
-  updateTemplate: (id: string, updates: Partial<ResumeTemplate>) => void;
-  deleteTemplate: (id: string) => void;
+  addTemplate: (template: Omit<ResumeTemplate, 'id' | 'created_at'>) => Promise<void>;
+  updateTemplate: (id: string, updates: Partial<ResumeTemplate>) => Promise<void>;
+  deleteTemplate: (id: string) => Promise<void>;
   setCurrentTemplate: (template: ResumeTemplate | null) => void;
   
   // Actions - 生成的简历
   setGeneratedResumes: (resumes: GeneratedResume[]) => void;
-  addGeneratedResume: (resume: Omit<GeneratedResume, 'id' | 'created_at'>) => void;
-  updateGeneratedResume: (id: string, updates: Partial<GeneratedResume>) => void;
-  deleteGeneratedResume: (id: string) => void;
+  addGeneratedResume: (resume: Omit<GeneratedResume, 'id' | 'created_at'>) => Promise<void>;
+  updateGeneratedResume: (id: string, updates: Partial<GeneratedResume>) => Promise<void>;
+  deleteGeneratedResume: (id: string) => Promise<void>;
   setCurrentResume: (resume: GeneratedResume | null) => void;
   
   // 基础简历
@@ -72,70 +72,100 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
   
   setTemplates: (templates) => set({ templates }),
   
-  addTemplate: (template) => {
-    const newTemplate: ResumeTemplate = {
-      ...template,
-      id: uuidv4(),
-      created_at: new Date().toISOString(),
-    };
-    set((state) => ({
-      templates: [...state.templates, newTemplate],
-    }));
+  addTemplate: async (template) => {
+    try {
+      const result = await window.electronAPI.saveResumeTemplate(template);
+      const newTemplate: ResumeTemplate = {
+        ...template,
+        id: (result as any).id || uuidv4(),
+        created_at: new Date().toISOString(),
+      };
+      set((state) => ({
+        templates: [...state.templates, newTemplate],
+      }));
+    } catch (error) {
+      console.error('Failed to save template:', error);
+    }
   },
   
-  updateTemplate: (id, updates) => {
-    set((state) => ({
-      templates: state.templates.map((t) =>
-        t.id === id ? { ...t, ...updates } : t
-      ),
-      currentTemplate:
-        state.currentTemplate?.id === id
-          ? { ...state.currentTemplate, ...updates }
-          : state.currentTemplate,
-    }));
+  updateTemplate: async (id, updates) => {
+    try {
+      await window.electronAPI.updateResumeTemplate(id, updates);
+      set((state) => ({
+        templates: state.templates.map((t) =>
+          t.id === id ? { ...t, ...updates } : t
+        ),
+        currentTemplate:
+          state.currentTemplate?.id === id
+            ? { ...state.currentTemplate, ...updates }
+            : state.currentTemplate,
+      }));
+    } catch (error) {
+      console.error('Failed to update template:', error);
+    }
   },
   
-  deleteTemplate: (id) => {
-    set((state) => ({
-      templates: state.templates.filter((t) => t.id !== id),
-      currentTemplate:
-        state.currentTemplate?.id === id ? null : state.currentTemplate,
-    }));
+  deleteTemplate: async (id) => {
+    try {
+      await window.electronAPI.deleteResumeTemplate(id);
+      set((state) => ({
+        templates: state.templates.filter((t) => t.id !== id),
+        currentTemplate:
+          state.currentTemplate?.id === id ? null : state.currentTemplate,
+      }));
+    } catch (error) {
+      console.error('Failed to delete template:', error);
+    }
   },
   
   setCurrentTemplate: (template) => set({ currentTemplate: template }),
   
   setGeneratedResumes: (resumes) => set({ generatedResumes: resumes }),
   
-  addGeneratedResume: (resume) => {
-    const newResume: GeneratedResume = {
-      ...resume,
-      id: uuidv4(),
-      created_at: new Date().toISOString(),
-    };
-    set((state) => ({
-      generatedResumes: [newResume, ...state.generatedResumes],
-    }));
+  addGeneratedResume: async (resume) => {
+    try {
+      const result = await window.electronAPI.saveGeneratedResume(resume);
+      const newResume: GeneratedResume = {
+        ...resume,
+        id: (result as any).id || uuidv4(),
+        created_at: new Date().toISOString(),
+      };
+      set((state) => ({
+        generatedResumes: [newResume, ...state.generatedResumes],
+      }));
+    } catch (error) {
+      console.error('Failed to save generated resume:', error);
+    }
   },
   
-  updateGeneratedResume: (id, updates) => {
-    set((state) => ({
-      generatedResumes: state.generatedResumes.map((r) =>
-        r.id === id ? { ...r, ...updates } : r
-      ),
-      currentResume:
-        state.currentResume?.id === id
-          ? { ...state.currentResume, ...updates }
-          : state.currentResume,
-    }));
+  updateGeneratedResume: async (id, updates) => {
+    try {
+      await window.electronAPI.updateGeneratedResume(id, updates);
+      set((state) => ({
+        generatedResumes: state.generatedResumes.map((r) =>
+          r.id === id ? { ...r, ...updates } : r
+        ),
+        currentResume:
+          state.currentResume?.id === id
+            ? { ...state.currentResume, ...updates }
+            : state.currentResume,
+      }));
+    } catch (error) {
+      console.error('Failed to update generated resume:', error);
+    }
   },
   
-  deleteGeneratedResume: (id) => {
-    set((state) => ({
-      generatedResumes: state.generatedResumes.filter((r) => r.id !== id),
-      currentResume:
-        state.currentResume?.id === id ? null : state.currentResume,
-    }));
+  deleteGeneratedResume: async (id) => {
+    try {
+      await window.electronAPI.deleteGeneratedResume(id);
+      set((state) => ({
+        generatedResumes: state.generatedResumes.filter((r) => r.id !== id),
+        currentResume:
+          state.currentResume?.id === id ? null : state.currentResume,
+      }));
+    } catch (error) {
+      console.error('Failed to delete generated resume:', error);
+    }
   },
   
   setCurrentResume: (resume) => set({ currentResume: resume }),

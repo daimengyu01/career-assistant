@@ -329,7 +329,13 @@ ${keywords.join(', ')}
   }
 
   async chat(messages: ChatMessage[]): Promise<string> {
-    return await this.callAPI(messages.map(m => `${m.role}: ${m.content}`).join('\n'));
+    try {
+      const response = await window.electronAPI.chatWithAI(messages);
+      return response;
+    } catch (error) {
+      console.error('AI chat failed:', error);
+      throw error;
+    }
   }
 
   async analyzeCompany(companyName: string, jobDescription?: string): Promise<{
@@ -484,117 +490,12 @@ ${cv}
   }
 }
 
-// Claude服务实现（简化版）
-class ClaudeService implements IAIService {
-  private config: AIServiceConfig;
-
-  constructor(config: AIServiceConfig) {
-    this.config = config;
-  }
-
-  async evaluateJob(job: JobListing, profile: UserProfile, cv: string): Promise<EvaluationResult> {
-    // 类似OpenAI实现
-    throw new Error('Claude service not implemented yet');
-  }
-
-  async extractKeywords(jd: string): Promise<string[]> {
-    throw new Error('Claude service not implemented yet');
-  }
-
-  async generateInterviewQuestions(job: JobListing, cv: string): Promise<InterviewQuestion[]> {
-    throw new Error('Claude service not implemented yet');
-  }
-
-  async refineResume(baseCv: string, keywords: string[], jd: string): Promise<string> {
-    throw new Error('Claude service not implemented yet');
-  }
-
-  async chat(messages: ChatMessage[]): Promise<string> {
-    throw new Error('Claude service not implemented yet');
-  }
-
-  async analyzeCompany(companyName: string, jobDescription?: string): Promise<any> {
-    throw new Error('Claude service not implemented yet');
-  }
-
-  async generateSTARStory(competency: string, context: string): Promise<InterviewStory> {
-    throw new Error('Claude service not implemented yet');
-  }
-}
-
-// Ollama服务实现（简化版）
-class OllamaService implements IAIService {
-  private config: AIServiceConfig;
-
-  constructor(config: AIServiceConfig) {
-    this.config = config;
-  }
-
-  async evaluateJob(job: JobListing, profile: UserProfile, cv: string): Promise<EvaluationResult> {
-    throw new Error('Ollama service not implemented yet');
-  }
-
-  async extractKeywords(jd: string): Promise<string[]> {
-    throw new Error('Ollama service not implemented yet');
-  }
-
-  async generateInterviewQuestions(job: JobListing, cv: string): Promise<InterviewQuestion[]> {
-    throw new Error('Ollama service not implemented yet');
-  }
-
-  async refineResume(baseCv: string, keywords: string[], jd: string): Promise<string> {
-    throw new Error('Ollama service not implemented yet');
-  }
-
-  async chat(messages: ChatMessage[]): Promise<string> {
-    throw new Error('Ollama service not implemented yet');
-  }
-
-  async analyzeCompany(companyName: string, jobDescription?: string): Promise<any> {
-    throw new Error('Ollama service not implemented yet');
-  }
-
-  async generateSTARStory(competency: string, context: string): Promise<InterviewStory> {
-    throw new Error('Ollama service not implemented yet');
-  }
-}
-
-// 自定义AI服务实现（简化版）
-class CustomAIService implements IAIService {
-  private config: AIServiceConfig;
-
-  constructor(config: AIServiceConfig) {
-    this.config = config;
-  }
-
-  async evaluateJob(job: JobListing, profile: UserProfile, cv: string): Promise<EvaluationResult> {
-    throw new Error('Custom AI service not implemented yet');
-  }
-
-  async extractKeywords(jd: string): Promise<string[]> {
-    throw new Error('Custom AI service not implemented yet');
-  }
-
-  async generateInterviewQuestions(job: JobListing, cv: string): Promise<InterviewQuestion[]> {
-    throw new Error('Custom AI service not implemented yet');
-  }
-
-  async refineResume(baseCv: string, keywords: string[], jd: string): Promise<string> {
-    throw new Error('Custom AI service not implemented yet');
-  }
-
-  async chat(messages: ChatMessage[]): Promise<string> {
-    throw new Error('Custom AI service not implemented yet');
-  }
-
-  async analyzeCompany(companyName: string, jobDescription?: string): Promise<any> {
-    throw new Error('Custom AI service not implemented yet');
-  }
-
-  async generateSTARStory(competency: string, context: string): Promise<InterviewStory> {
-    throw new Error('Custom AI service not implemented yet');
-  }
-}
+// Claude服务实现（委托给IPC，后端统一处理）
+class ClaudeService extends OpenAIService {}
+// Ollama服务实现（委托给IPC，后端统一处理）
+class OllamaService extends OpenAIService {}
+// 自定义AI服务实现（委托给IPC，后端统一处理）
+class CustomAIService extends OpenAIService {}
 
 // 导出默认实例
 export const aiService = AIServiceFactory.getInstance({

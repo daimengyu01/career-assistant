@@ -61,14 +61,14 @@ interface JobScanState {
   
   // Actions
   setScanConfigs: (configs: ScanConfig[]) => void;
-  addScanConfig: (config: Omit<ScanConfig, 'id' | 'created_at'>) => void;
-  updateScanConfig: (id: string, updates: Partial<ScanConfig>) => void;
-  deleteScanConfig: (id: string) => void;
+  addScanConfig: (config: Omit<ScanConfig, 'id' | 'created_at'>) => Promise<void>;
+  updateScanConfig: (id: string, updates: Partial<ScanConfig>) => Promise<void>;
+  deleteScanConfig: (id: string) => Promise<void>;
   
   setJobListings: (jobs: JobListing[]) => void;
-  addJobListing: (job: Omit<JobListing, 'id' | 'collected_at' | 'discovered_at'>) => void;
-  updateJobListing: (id: string, updates: Partial<JobListing>) => void;
-  deleteJobListing: (id: string) => void;
+  addJobListing: (job: Omit<JobListing, 'id' | 'collected_at' | 'discovered_at'>) => Promise<void>;
+  updateJobListing: (id: string, updates: Partial<JobListing>) => Promise<void>;
+  deleteJobListing: (id: string) => Promise<void>;
   
   setFilters: (filters: Partial<JobScanState['filters']>) => void;
   clearFilters: () => void;
@@ -93,57 +93,87 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
   
   setScanConfigs: (configs) => set({ scanConfigs: configs }),
   
-  addScanConfig: (config) => {
-    const newConfig: ScanConfig = {
-      ...config,
-      id: uuidv4(),
-      created_at: new Date().toISOString(),
-    };
-    set((state) => ({
-      scanConfigs: [...state.scanConfigs, newConfig],
-    }));
+  addScanConfig: async (config) => {
+    try {
+      const result = await window.electronAPI.saveScanConfig(config);
+      const newConfig: ScanConfig = {
+        ...config,
+        id: (result as any).id || uuidv4(),
+        created_at: new Date().toISOString(),
+      };
+      set((state) => ({
+        scanConfigs: [newConfig, ...state.scanConfigs],
+      }));
+    } catch (error) {
+      console.error('Failed to save scan config:', error);
+    }
   },
   
-  updateScanConfig: (id, updates) => {
-    set((state) => ({
-      scanConfigs: state.scanConfigs.map((config) =>
-        config.id === id ? { ...config, ...updates } : config
-      ),
-    }));
+  updateScanConfig: async (id, updates) => {
+    try {
+      await window.electronAPI.updateScanConfig(id, updates);
+      set((state) => ({
+        scanConfigs: state.scanConfigs.map((config) =>
+          config.id === id ? { ...config, ...updates } : config
+        ),
+      }));
+    } catch (error) {
+      console.error('Failed to update scan config:', error);
+    }
   },
   
-  deleteScanConfig: (id) => {
-    set((state) => ({
-      scanConfigs: state.scanConfigs.filter((config) => config.id !== id),
-    }));
+  deleteScanConfig: async (id) => {
+    try {
+      await window.electronAPI.deleteScanConfig(id);
+      set((state) => ({
+        scanConfigs: state.scanConfigs.filter((config) => config.id !== id),
+      }));
+    } catch (error) {
+      console.error('Failed to delete scan config:', error);
+    }
   },
   
   setJobListings: (jobs) => set({ jobListings: jobs }),
   
-  addJobListing: (job) => {
-    const newJob: JobListing = {
-      ...job,
-      id: uuidv4(),
-      collected_at: new Date().toISOString(),
-      discovered_at: new Date().toISOString(),
-    };
-    set((state) => ({
-      jobListings: [newJob, ...state.jobListings],
-    }));
+  addJobListing: async (job) => {
+    try {
+      const result = await window.electronAPI.saveScannedJobs([job]);
+      const newJob: JobListing = {
+        ...job,
+        id: uuidv4(),
+        collected_at: new Date().toISOString(),
+        discovered_at: new Date().toISOString(),
+      };
+      set((state) => ({
+        jobListings: [newJob, ...state.jobListings],
+      }));
+    } catch (error) {
+      console.error('Failed to save job listing:', error);
+    }
   },
   
-  updateJobListing: (id, updates) => {
-    set((state) => ({
-      jobListings: state.jobListings.map((job) =>
-        job.id === id ? { ...job, ...updates } : job
-      ),
-    }));
+  updateJobListing: async (id, updates) => {
+    try {
+      await window.electronAPI.updateScannedJob(id, updates);
+      set((state) => ({
+        jobListings: state.jobListings.map((job) =>
+          job.id === id ? { ...job, ...updates } : job
+        ),
+      }));
+    } catch (error) {
+      console.error('Failed to update job listing:', error);
+    }
   },
   
-  deleteJobListing: (id) => {
-    set((state) => ({
-      jobListings: state.jobListings.filter((job) => job.id !== id),
-    }));
+  deleteJobListing: async (id) => {
+    try {
+      await window.electronAPI.deleteScannedJob(id);
+      set((state) => ({
+        jobListings: state.jobListings.filter((job) => job.id !== id),
+      }));
+    } catch (error) {
+      console.error('Failed to delete job listing:', error);
+    }
   },
   
   setFilters: (filters) => {

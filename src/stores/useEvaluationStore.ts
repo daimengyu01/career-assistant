@@ -30,9 +30,9 @@ interface EvaluationState {
   
   // Actions
   setEvaluations: (evaluations: EvaluationResult[]) => void;
-  addEvaluation: (evaluation: EvaluationResult) => void;
-  updateEvaluation: (id: string, updates: Partial<EvaluationResult>) => void;
-  deleteEvaluation: (id: string) => void;
+  addEvaluation: (evaluation: EvaluationResult) => Promise<void>;
+  updateEvaluation: (id: string, updates: Partial<EvaluationResult>) => Promise<void>;
+  deleteEvaluation: (id: string) => Promise<void>;
   setCurrentEvaluation: (evaluation: EvaluationResult | null) => void;
   
   // 评估操作
@@ -75,30 +75,44 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
   
   setEvaluations: (evaluations) => set({ evaluations }),
   
-  addEvaluation: (evaluation) => {
-    set((state) => ({
-      evaluations: [evaluation, ...state.evaluations],
-    }));
+  addEvaluation: async (evaluation) => {
+    try {
+      await window.electronAPI.saveEvaluation(evaluation);
+      set((state) => ({
+        evaluations: [evaluation, ...state.evaluations],
+      }));
+    } catch (error) {
+      console.error('Failed to save evaluation:', error);
+    }
   },
   
-  updateEvaluation: (id, updates) => {
-    set((state) => ({
-      evaluations: state.evaluations.map((e) =>
-        e.id === id ? { ...e, ...updates } : e
-      ),
-      currentEvaluation:
-        state.currentEvaluation?.id === id
-          ? { ...state.currentEvaluation, ...updates }
-          : state.currentEvaluation,
-    }));
+  updateEvaluation: async (id, updates) => {
+    try {
+      set((state) => ({
+        evaluations: state.evaluations.map((e) =>
+          e.id === id ? { ...e, ...updates } : e
+        ),
+        currentEvaluation:
+          state.currentEvaluation?.id === id
+            ? { ...state.currentEvaluation, ...updates }
+            : state.currentEvaluation,
+      }));
+    } catch (error) {
+      console.error('Failed to update evaluation:', error);
+    }
   },
   
-  deleteEvaluation: (id) => {
-    set((state) => ({
-      evaluations: state.evaluations.filter((e) => e.id !== id),
-      currentEvaluation:
-        state.currentEvaluation?.id === id ? null : state.currentEvaluation,
-    }));
+  deleteEvaluation: async (id) => {
+    try {
+      await window.electronAPI.deleteEvaluation(id);
+      set((state) => ({
+        evaluations: state.evaluations.filter((e) => e.id !== id),
+        currentEvaluation:
+          state.currentEvaluation?.id === id ? null : state.currentEvaluation,
+      }));
+    } catch (error) {
+      console.error('Failed to delete evaluation:', error);
+    }
   },
   
   setCurrentEvaluation: (evaluation) => set({ currentEvaluation: evaluation }),

@@ -235,7 +235,7 @@ export class EvaluationEngine {
    */
   private scoreToLetter(score: number): string {
     for (const [letter, range] of Object.entries(SCORE_LETTER_MAP)) {
-      if (score >= range.min && score < range.max) {
+      if (score >= range.min && score <= range.max) {
         return letter;
       }
     }
