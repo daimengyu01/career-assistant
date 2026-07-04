@@ -1,41 +1,15 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  Container,
-  Title,
-  Text,
-  Stack,
-  Button,
-  Group,
-  Card,
-  Badge,
-  Progress,
-  Alert,
-  Stepper,
-  Paper,
-  SimpleGrid,
-  ThemeIcon,
-  Divider,
-  ScrollArea,
-  Center,
-  Loader,
-  Code,
+  Container, Title, Text, Stack, Button, Group, Card, Badge,
+  Progress, Alert, SimpleGrid, ThemeIcon, Divider, Paper,
+  Loader, Collapse, Code, ScrollArea, ActionIcon, Tooltip,
 } from '@mantine/core';
 import {
-  IconRocket,
-  IconFileText,
-  IconSearch,
-  IconChartBar,
-  IconFileDescription,
-  IconMessageCircle,
-  IconCheck,
-  IconX,
-  IconPlayerPlay,
-  IconRefresh,
-  IconStar,
-  IconArrowRight,
-  IconClock,
-  IconSparkles,
-  IconListDetails,
+  IconRocket, IconFileText, IconSearch, IconChartBar,
+  IconFileDescription, IconMessageCircle, IconCheck, IconX,
+  IconPlayerPlay, IconRefresh, IconSparkles, IconListDetails,
+  IconPlayerStop, IconChevronDown, IconChevronUp, IconBrain,
+  IconRobot, IconClock,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../stores/useUserStore';
@@ -44,321 +18,260 @@ import { useEvaluationStore } from '../../stores/useEvaluationStore';
 import { useTrackerStore } from '../../stores/useTrackerStore';
 import { useInterviewStore } from '../../stores/useInterviewStore';
 import { useResumeStore } from '../../stores/useResumeStore';
+import { useAutoPilotStore, type StepId, type LogEntry } from '../../stores/useAutoPilotStore';
 import { JobStatus } from '../../services/ai/AIServiceAdapter';
 
-type StepStatus = 'idle' | 'running' | 'done' | 'error';
+const STEP_ICONS: Record<StepId, React.ReactNode> = {
+  parse: <IconFileText size={20} />,
+  search: <IconSearch size={20} />,
+  evaluate: <IconChartBar size={20} />,
+  track: <IconListDetails size={20} />,
+  resume: <IconFileDescription size={20} />,
+  interview: <IconMessageCircle size={20} />,
+};
 
-interface PipelineStep {
-  id: string;
-  label: string;
-  description: string;
-  icon: React.ReactNode;
-  status: StepStatus;
-  detail?: string;
-  result?: any;
+const LOG_TYPE_BADGE: Record<string, { label: string; color: string }> = {
+  info: { label: '信息', color: 'blue' },
+  ai_call: { label: 'AI 调用', color: 'violet' },
+  ai_response: { label: 'AI 响应', color: 'grape' },
+  tool_call: { label: '工具调用', color: 'cyan' },
+  success: { label: '完成', color: 'green' },
+  warning: { label: '警告', color: 'yellow' },
+  error: { label: '错误', color: 'red' },
+};
+
+function LogItem({ entry }: { entry: LogEntry }) {
+  const [expanded, setExpanded] = useState(false);
+  const badge = LOG_TYPE_BADGE[entry.type] || LOG_TYPE_BADGE.info;
+  const hasDetail = entry.detail || entry.prompt || entry.response;
+  return (
+    <div style={{ padding: '6px 0', borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
+      <Group gap="xs" wrap="nowrap" style={{ cursor: hasDetail ? 'pointer' : 'default' }} onClick={() => hasDetail && setExpanded(!expanded)}>
+        <Text size="xs" c="dimmed" style={{ fontFamily: 'monospace', minWidth: 60 }}>{entry.time}</Text>
+        <Badge size="xs" color={badge.color} variant="light">{badge.label}</Badge>
+        {entry.toolName && <Badge size="xs" color="cyan" variant="outline">{entry.toolName}</Badge>}
+        <Text size="xs" fw={500} style={{ flex: 1 }}>{entry.title}</Text>
+        {hasDetail && (
+          <ActionIcon size="xs" variant="subtle">
+            {expanded ? <IconChevronUp size={12} /> : <IconChevronDown size={12} />}
+          </ActionIcon>
+        )}
+      </Group>
+      <Collapse in={expanded}>
+        <div style={{ marginLeft: 60, marginTop: 4 }}>
+          {entry.detail && <Text size="xs" c="dimmed" mb={4}>{entry.detail}</Text>}
+          {entry.prompt && (
+            <div style={{ marginBottom: 4 }}>
+              <Text size="xs" fw={600} c="violet">📤 发送给 AI 的 Prompt：</Text>
+              <Code block style={{ fontSize: 11, maxHeight: 200, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+                {entry.prompt.length > 800 ? entry.prompt.slice(0, 800) + '...' : entry.prompt}
+              </Code>
+            </div>
+          )}
+          {entry.response && (
+            <div>
+              <Text size="xs" fw={600} c="grape">📥 AI 返回：</Text>
+              <Code block style={{ fontSize: 11, maxHeight: 200, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+                {entry.response.length > 800 ? entry.response.slice(0, 800) + '...' : entry.response}
+              </Code>
+            </div>
+          )}
+        </div>
+      </Collapse>
+    </div>
+  );
 }
 
 export default function AutoPilot() {
   const navigate = useNavigate();
   const profile = useUserStore((s) => s.profile);
-  const resumeText = useUserStore((s) => s.profile?.resumeText) || '';
   const selfIntro = useUserStore((s) => s.profile?.selfIntro) || '';
-  const [running, setRunning] = useState(false);
-  const [currentStep, setCurrentStep] = useState(-1);
+  const resumeText = useUserStore((s) => s.profile?.resumeText) || '';
+  const ap = useAutoPilotStore();
+  const pipelineRef = useRef(false);
 
-  // 组件挂载时加载最新 profile
   useEffect(() => {
     useUserStore.getState().loadFromBackend();
   }, []);
-  const [steps, setSteps] = useState<PipelineStep[]>([
-    { id: 'parse', label: 'AI 分析简历', description: '从简历中提取技能、经历、兴趣等结构化信息', icon: <IconFileText size={20} />, status: 'idle' },
-    { id: 'search', label: '智能搜索岗位', description: '根据你的资料自动生成搜索词，搜索匹配岗位', icon: <IconSearch size={20} />, status: 'idle' },
-    { id: 'evaluate', label: 'AI 评估匹配度', description: '对搜索到的岗位进行10维度智能评估', icon: <IconChartBar size={20} />, status: 'idle' },
-    { id: 'track', label: '自动创建跟踪', description: '为高分岗位自动创建投递跟踪记录', icon: <IconListDetails size={20} />, status: 'idle' },
-    { id: 'resume', label: '生成优化简历', description: '为TOP岗位生成针对性优化简历', icon: <IconFileDescription size={20} />, status: 'idle' },
-    { id: 'interview', label: '生成面试准备', description: '为TOP岗位生成STAR故事和面试题', icon: <IconMessageCircle size={20} />, status: 'idle' },
-  ]);
-  const [summary, setSummary] = useState<{
-    jobsFound: number;
-    jobsEvaluated: number;
-    topJobs: number;
-    tracksCreated: number;
-    resumesGenerated: number;
-    storiesGenerated: number;
-  } | null>(null);
-  const abortRef = useRef(false);
-
-  const updateStep = (id: string, updates: Partial<PipelineStep>) => {
-    setSteps((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
-  };
 
   const startPipeline = async () => {
-    // 确保 profile 已加载
-    if (!profile) {
-      await useUserStore.getState().loadFromBackend();
-    }
-    const currentProfile = useUserStore.getState().profile || {
-      id: 'default',
-      name: '求职者',
-      age: 22,
-      major: '计算机科学',
-      personality: {},
-      interests: [],
-      riskPreference: 'balanced',
+    if (ap.running) return;
+    ap.startPipeline();
+    pipelineRef.current = true;
+
+    await useUserStore.getState().loadFromBackend();
+    const cp = useUserStore.getState().profile || {
+      id: 'default', name: '求职者', age: 22, major: '计算机科学', personality: {}, interests: [], riskPreference: 'balanced',
     } as any;
+    const cv = cp.resumeText || cp.selfIntro || '';
 
-    setRunning(true);
-    abortRef.current = false;
-    setSummary(null);
-
-    let jobsFound = 0;
-    let jobsEvaluated = 0;
-    let topJobs = 0;
-    let tracksCreated = 0;
-    let resumesGenerated = 0;
-    let storiesGenerated = 0;
+    let jobsFound = 0, jobsEvaluated = 0, topJobs = 0, tracksCreated = 0, resumesGenerated = 0, storiesGenerated = 0;
 
     try {
       // ===== Step 1: AI 分析简历 =====
-      setCurrentStep(0);
-      updateStep('parse', { status: 'running' });
-      
-      const parsedProfile = await window.electronAPI.parseResume(resumeText || currentProfile.selfIntro || '暂无简历');
-      if (abortRef.current) return;
-      
-      // 自动填充用户资料
+      ap.setCurrentStep(0);
+      ap.updateStep('parse', { status: 'running' });
+      ap.addLog({ stepId: 'parse', type: 'info', title: '开始分析简历...', detail: `简历长度: ${cv.length} 字符` });
+
+      ap.addLog({ stepId: 'parse', type: 'ai_call', title: '调用 AI 解析简历', toolName: 'ai:parseResume', prompt: `简历内容（前300字）：${cv.slice(0, 300)}...` });
+      const parsedProfile = await window.electronAPI.parseResume(cv || '暂无简历');
+      if (!pipelineRef.current) return;
+      const pp = parsedProfile as any;
+      ap.addLog({ stepId: 'parse', type: 'ai_response', title: `AI 解析完成：${pp.name || '未知'} / ${pp.major || '未知'}`, response: JSON.stringify(pp, null, 2).slice(0, 600) });
+
       await useUserStore.getState().updateProfile({
-        name: (parsedProfile as any).name || currentProfile.name,
-        major: (parsedProfile as any).major || currentProfile.major,
-        age: (parsedProfile as any).age || currentProfile.age,
-        education: (parsedProfile as any).education,
-        graduationYear: (parsedProfile as any).graduationYear,
-        careerGoals: (parsedProfile as any).careerGoals,
-        selfIntro: (parsedProfile as any).selfIntro || currentProfile.selfIntro,
-        interests: (parsedProfile as any).interests || currentProfile.interests,
+        name: pp.name || cp.name, major: pp.major || cp.major, age: pp.age || cp.age,
+        education: pp.education, graduationYear: pp.graduationYear, careerGoals: pp.careerGoals,
+        selfIntro: pp.selfIntro || cp.selfIntro, interests: pp.interests || cp.interests, resumeText: cv,
       } as any);
-      
-      updateStep('parse', { 
-        status: 'done', 
-        detail: `提取了 ${(parsedProfile as any).skills?.length || 0} 项技能，${(parsedProfile as any).interests?.length || 0} 个兴趣方向`,
-        result: parsedProfile,
-      });
+      ap.addLog({ stepId: 'parse', type: 'success', title: `提取 ${pp.skills?.length || 0} 项技能，${pp.interests?.length || 0} 个兴趣方向，已自动填充个人资料` });
+      ap.updateStep('parse', { status: 'done', detail: `${pp.skills?.length || 0} 项技能 / ${pp.interests?.length || 0} 个兴趣` });
 
       // ===== Step 2: 智能搜索岗位 =====
-      setCurrentStep(1);
-      updateStep('search', { status: 'running' });
-      
-      const queries = await window.electronAPI.suggestSearchQueries(parsedProfile);
-      if (abortRef.current) return;
-      
+      ap.setCurrentStep(1);
+      ap.updateStep('search', { status: 'running' });
+      ap.addLog({ stepId: 'search', type: 'info', title: '开始智能搜索岗位...' });
+
+      ap.addLog({ stepId: 'search', type: 'ai_call', title: '调用 AI 生成搜索关键词', toolName: 'ai:suggestSearchQueries', prompt: `专业: ${pp.major}, 技能: ${(pp.skills || []).join(',')}, 兴趣: ${(pp.interests || []).join(',')}` });
+      const queries = await window.electronAPI.suggestSearchQueries(pp);
+      if (!pipelineRef.current) return;
+      ap.addLog({ stepId: 'search', type: 'ai_response', title: `AI 生成 ${(queries as string[]).length} 个搜索词`, response: JSON.stringify(queries) });
+
       let allJobs: any[] = [];
       for (const query of (queries as string[]).slice(0, 3)) {
+        ap.addLog({ stepId: 'search', type: 'tool_call', title: `搜索: "${query}"`, toolName: 'crawler:searchJobs' });
         try {
           const results = await window.electronAPI.searchJobs(query);
           if (Array.isArray(results)) {
             allJobs = [...allJobs, ...results];
+            ap.addLog({ stepId: 'search', type: 'success', title: `"${query}" 找到 ${results.length} 个岗位` });
           }
-        } catch {
-          // 搜索失败继续下一个
+        } catch (e: any) {
+          ap.addLog({ stepId: 'search', type: 'warning', title: `"${query}" 搜索失败: ${e.message || e}` });
         }
       }
-      
-      // 去重
+
       const seen = new Set<string>();
-      allJobs = allJobs.filter((j) => {
-        const key = `${j.title}-${j.company}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      
+      allJobs = allJobs.filter((j) => { const k = `${j.title}-${j.company}`; if (seen.has(k)) return false; seen.add(k); return true; });
       jobsFound = allJobs.length;
-      
-      // 保存到数据库
+
       if (allJobs.length > 0) {
+        ap.addLog({ stepId: 'search', type: 'tool_call', title: `保存 ${allJobs.length} 个岗位到数据库`, toolName: 'crawler:saveJobs' });
         await window.electronAPI.saveJobs(allJobs);
-        await useJobScanStore.getState().loadFromBackend();
       }
-      
-      updateStep('search', { 
-        status: 'done', 
-        detail: `搜索了 ${(queries as string[]).length} 个关键词，找到 ${jobsFound} 个岗位`,
-      });
+      ap.addLog({ stepId: 'search', type: 'success', title: `搜索完成：${jobsFound} 个去重岗位` });
+      ap.updateStep('search', { status: 'done', detail: `${jobsFound} 个岗位` });
 
       // ===== Step 3: AI 评估匹配度 =====
-      setCurrentStep(2);
-      updateStep('evaluate', { status: 'running' });
-      
-      const cv = resumeText || currentProfile.selfIntro || '';
-      const topJobList = allJobs.slice(0, 10); // 只评估前10个
-      
+      ap.setCurrentStep(2);
+      ap.updateStep('evaluate', { status: 'running' });
+      ap.addLog({ stepId: 'evaluate', type: 'info', title: `开始评估前 ${Math.min(allJobs.length, 10)} 个岗位...` });
+
+      const topJobList = allJobs.slice(0, 10);
       for (let i = 0; i < topJobList.length; i++) {
-        if (abortRef.current) return;
+        if (!pipelineRef.current) return;
+        const job = topJobList[i];
+        ap.addLog({ stepId: 'evaluate', type: 'ai_call', title: `[${i + 1}/${topJobList.length}] 评估: ${job.title} @ ${job.company}`, toolName: 'evaluateJob' });
         try {
-          await useEvaluationStore.getState().evaluateJob(topJobList[i], currentProfile, cv);
+          await useEvaluationStore.getState().evaluateJob(job, cp, cv);
           jobsEvaluated++;
-        } catch {
-          // 评估失败继续
+          ap.addLog({ stepId: 'evaluate', type: 'success', title: `${job.title} 评估完成` });
+        } catch (e: any) {
+          ap.addLog({ stepId: 'evaluate', type: 'error', title: `${job.title} 评估失败: ${e.message || e}` });
         }
       }
-      
+
       const recommended = useEvaluationStore.getState().getRecommendedJobs();
       topJobs = recommended.length;
-      
-      updateStep('evaluate', { 
-        status: 'done', 
-        detail: `评估了 ${jobsEvaluated} 个岗位，${topJobs} 个达到推荐标准`,
-      });
+      ap.addLog({ stepId: 'evaluate', type: 'success', title: `评估完成：${jobsEvaluated} 个评估，${topJobs} 个推荐` });
+      ap.updateStep('evaluate', { status: 'done', detail: `${jobsEvaluated} 评估 / ${topJobs} 推荐` });
 
       // ===== Step 4: 自动创建跟踪 =====
-      setCurrentStep(3);
-      updateStep('track', { status: 'running' });
-      
+      ap.setCurrentStep(3);
+      ap.updateStep('track', { status: 'running' });
       for (const rec of recommended.slice(0, 5)) {
-        if (abortRef.current) return;
+        if (!pipelineRef.current) return;
+        const job = allJobs.find((j) => j.id === rec.job_listing_id);
         try {
           await useTrackerStore.getState().addApplication({
             job_listing_id: rec.job_listing_id,
-            job_title: allJobs.find((j) => j.id === rec.job_listing_id)?.title || '未知职位',
-            company: allJobs.find((j) => j.id === rec.job_listing_id)?.company || '未知公司',
-            status: JobStatus.EVALUATED,
-            notes: `AI评估分数: ${rec.overall_letter} (${rec.overall_score.toFixed(1)})`,
+            job_title: job?.title || '未知职位', company: job?.company || '未知公司',
+            status: JobStatus.EVALUATED, notes: `AI评估: ${rec.overall_letter} (${rec.overall_score.toFixed(1)})`,
           });
           tracksCreated++;
-        } catch {
-          // 跟踪创建失败继续
+          ap.addLog({ stepId: 'track', type: 'tool_call', title: `创建跟踪: ${job?.title || '未知'}`, toolName: 'tracker:save' });
+        } catch (e: any) {
+          ap.addLog({ stepId: 'track', type: 'error', title: `跟踪创建失败: ${e.message || e}` });
         }
       }
-      
-      updateStep('track', { 
-        status: 'done', 
-        detail: `为 ${tracksCreated} 个推荐岗位创建了投递跟踪`,
-      });
+      ap.addLog({ stepId: 'track', type: 'success', title: `创建 ${tracksCreated} 条投递跟踪` });
+      ap.updateStep('track', { status: 'done', detail: `${tracksCreated} 条跟踪` });
 
       // ===== Step 5: 生成优化简历 =====
-      setCurrentStep(4);
-      updateStep('resume', { status: 'running' });
-      
+      ap.setCurrentStep(4);
+      ap.updateStep('resume', { status: 'running' });
       for (const rec of recommended.slice(0, 3)) {
-        if (abortRef.current) return;
+        if (!pipelineRef.current) return;
+        const job = allJobs.find((j) => j.id === rec.job_listing_id);
+        if (!job) continue;
+        const keywords = rec.strengths || [];
+        ap.addLog({ stepId: 'resume', type: 'ai_call', title: `为 ${job.title} @ ${job.company} 生成优化简历`, toolName: 'ai:generateResume', prompt: `岗位: ${job.title}, 关键词: ${keywords.join(',')}` });
         try {
-          const job = allJobs.find((j) => j.id === rec.job_listing_id);
-          if (!job) continue;
-          
-          const keywords = rec.strengths || [];
-          const optimizedResume = await window.electronAPI.generateResume({
-            resumeText: cv,
-            jobTitle: job.title,
-            company: job.company,
-            jobDescription: job.description || '',
-            keywords,
-          });
-          
-          await useResumeStore.getState().addGeneratedResume({
-            user_id: currentProfile.id || 'current-user',
-            job_listing_id: rec.job_listing_id,
-            template_id: 'ai-generated',
-            resume_content: optimizedResume,
-            keywords_injected: keywords,
-          });
+          const optimized = await window.electronAPI.generateResume({ resumeText: cv, jobTitle: job.title, company: job.company, jobDescription: job.description || '', keywords });
+          await useResumeStore.getState().addGeneratedResume({ user_id: cp.id || 'default', job_listing_id: rec.job_listing_id, template_id: 'ai-generated', resume_content: optimized, keywords_injected: keywords });
           resumesGenerated++;
-        } catch {
-          // 生成失败继续
+          ap.addLog({ stepId: 'resume', type: 'success', title: `${job.title} 简历已生成`, response: (optimized as string).slice(0, 300) + '...' });
+        } catch (e: any) {
+          ap.addLog({ stepId: 'resume', type: 'error', title: `${job.title} 简历生成失败: ${e.message || e}` });
         }
       }
-      
-      updateStep('resume', { 
-        status: 'done', 
-        detail: `为 ${resumesGenerated} 个TOP岗位生成了优化简历`,
-      });
+      ap.updateStep('resume', { status: 'done', detail: `${resumesGenerated} 份优化简历` });
 
       // ===== Step 6: 生成面试准备 =====
-      setCurrentStep(5);
-      updateStep('interview', { status: 'running' });
-      
+      ap.setCurrentStep(5);
+      ap.updateStep('interview', { status: 'running' });
       for (const rec of recommended.slice(0, 3)) {
-        if (abortRef.current) return;
+        if (!pipelineRef.current) return;
+        const job = allJobs.find((j) => j.id === rec.job_listing_id);
+        if (!job) continue;
+        ap.addLog({ stepId: 'interview', type: 'ai_call', title: `为 ${job.title} 生成 STAR 故事`, toolName: 'ai:generateSTARStories' });
         try {
-          const job = allJobs.find((j) => j.id === rec.job_listing_id);
-          if (!job) continue;
-          
-          // 生成STAR故事
-          const stories = await window.electronAPI.generateSTARStories({
-            resumeText: cv,
-            profile: currentProfile,
-            jobTitle: job.title,
-            company: job.company,
-            count: 2,
-          });
-          
+          const stories = await window.electronAPI.generateSTARStories({ resumeText: cv, profile: cp, jobTitle: job.title, company: job.company, count: 2 });
           for (const story of (stories as any[])) {
             await useInterviewStore.getState().addStory(story);
             storiesGenerated++;
+            ap.addLog({ stepId: 'interview', type: 'success', title: `STAR: ${story.title} (${story.competency})` });
           }
-          
-          // 生成面试问题
-          const questions = await window.electronAPI.generateInterviewQuestions({
-            jobTitle: job.title,
-            company: job.company,
-            jobDescription: job.description || '',
-            count: 3,
-          });
-          
+          ap.addLog({ stepId: 'interview', type: 'ai_call', title: `为 ${job.title} 生成面试题`, toolName: 'ai:generateInterviewQuestions' });
+          const questions = await window.electronAPI.generateInterviewQuestions({ jobTitle: job.title, company: job.company, jobDescription: job.description || '', count: 3 });
           for (const q of (questions as any[])) {
-            await useInterviewStore.getState().addQuestion({
-              ...q,
-              job_listing_id: rec.job_listing_id,
-            });
+            await useInterviewStore.getState().addQuestion({ ...q, job_listing_id: rec.job_listing_id });
           }
-        } catch {
-          // 生成失败继续
+          ap.addLog({ stepId: 'interview', type: 'success', title: `${job.title} 面试题已生成 ${(questions as any[]).length} 道` });
+        } catch (e: any) {
+          ap.addLog({ stepId: 'interview', type: 'error', title: `面试准备失败: ${e.message || e}` });
         }
       }
-      
-      updateStep('interview', { 
-        status: 'done', 
-        detail: `生成了 ${storiesGenerated} 个STAR故事和对应面试题`,
-      });
+      ap.updateStep('interview', { status: 'done', detail: `${storiesGenerated} 个 STAR 故事` });
 
       // ===== 完成 =====
-      setCurrentStep(6);
-      setSummary({
-        jobsFound,
-        jobsEvaluated,
-        topJobs,
-        tracksCreated,
-        resumesGenerated,
-        storiesGenerated,
-      });
+      ap.setCurrentStep(6);
+      ap.addLog({ stepId: 'interview', type: 'success', title: '🎉 全流程完成！' });
+      ap.setSummary({ jobsFound, jobsEvaluated, topJobs, tracksCreated, resumesGenerated, storiesGenerated });
 
     } catch (err) {
-      const stepId = steps[Math.max(0, currentStep)]?.id;
+      const stepId = ap.steps[Math.max(0, ap.currentStep)]?.id;
       if (stepId) {
-        updateStep(stepId, { 
-          status: 'error', 
-          detail: (err as Error).message || '执行失败',
-        });
+        ap.updateStep(stepId as StepId, { status: 'error', detail: (err as Error).message || '执行失败' });
+        ap.addLog({ stepId: stepId as StepId, type: 'error', title: `流程异常终止: ${(err as Error).message}` });
       }
-    } finally {
-      setRunning(false);
+      useAutoPilotStore.setState({ running: false });
     }
+    pipelineRef.current = false;
   };
 
-  const getStepColor = (status: StepStatus) => {
-    switch (status) {
-      case 'running': return 'blue';
-      case 'done': return 'green';
-      case 'error': return 'red';
-      default: return 'gray';
-    }
-  };
-
-  const getStepIcon = (step: PipelineStep) => {
-    if (step.status === 'running') return <Loader size={20} />;
-    if (step.status === 'done') return <IconCheck size={20} />;
-    if (step.status === 'error') return <IconX size={20} />;
-    return step.icon;
-  };
+  const stepColor = (s: string) => s === 'running' ? 'blue' : s === 'done' ? 'green' : s === 'error' ? 'red' : 'gray';
+  const stepIcon = (step: any) => step.status === 'running' ? <Loader size={20} /> : step.status === 'done' ? <IconCheck size={20} /> : step.status === 'error' ? <IconX size={20} /> : STEP_ICONS[step.id];
 
   return (
     <Container size="lg" py="xl">
@@ -366,107 +279,67 @@ export default function AutoPilot() {
         <Group justify="space-between">
           <div>
             <Title order={2}>
-              <Group gap="sm">
-                <IconRocket size={32} color="blue" />
-                <span>AI 全自动求职助手</span>
-              </Group>
+              <Group gap="sm"><IconRocket size={32} color="blue" /><span>AI 全自动求职助手</span></Group>
             </Title>
-            <Text c="dimmed" mt="xs">
-              一键启动 AI 全流程：分析简历 → 搜索岗位 → 评估匹配 → 创建跟踪 → 生成简历 → 准备面试
-            </Text>
+            <Text c="dimmed" mt="xs">一键启动 AI 全流程，切换页面不会中断运行</Text>
           </div>
         </Group>
 
-        {!profile?.selfIntro && !profile?.resumeText && (
-          <Alert color="yellow" title="提示：请先完善个人资料">
-            <Text size="sm" mb="sm">
-              AI 需要你的简历或个人介绍才能自动工作。你也可以直接点击下方按钮，AI 会用默认信息尝试运行。
-            </Text>
-            <Group>
-              <Button size="xs" onClick={() => navigate('/self-intro')}>填写个人情况</Button>
-              <Button size="xs" variant="light" onClick={() => navigate('/resume')}>上传简历</Button>
-            </Group>
+        {!selfIntro && !resumeText && (
+          <Alert color="yellow" title="提示：建议先完善个人资料">
+            <Text size="sm" mb="sm">AI 需要你的简历或个人介绍才能自动工作。也可以直接点击下方按钮用默认信息运行。</Text>
+            <Group><Button size="xs" onClick={() => navigate('/self-intro')}>填写个人情况</Button><Button size="xs" variant="light" onClick={() => navigate('/resume')}>上传简历</Button></Group>
           </Alert>
         )}
 
+        {/* 控制面板 */}
         <Card withBorder shadow="sm" radius="md" padding="xl">
           <Stack gap="lg">
             <Group justify="space-between">
               <Group gap="sm">
-                <ThemeIcon size={48} radius="md" color="blue" variant="light">
-                  <IconSparkles size={24} />
-                </ThemeIcon>
+                <ThemeIcon size={48} radius="md" color="blue" variant="light"><IconSparkles size={24} /></ThemeIcon>
                 <div>
                   <Text fw={600} size="lg">一键启动</Text>
-                  <Text size="sm" c="dimmed">
-                    {selfIntro || resumeText
-                      ? '已检测到个人资料，点击开始全自动流程'
-                      : '未检测到个人资料，点击后 AI 将用默认信息运行（建议先填写）'}
-                  </Text>
+                  <Text size="sm" c="dimmed">{selfIntro || resumeText ? '已检测到个人资料' : '未检测到资料，将用默认信息运行'}</Text>
                 </div>
               </Group>
-              <Button
-                size="lg"
-                leftSection={<IconPlayerPlay size={20} />}
-                onClick={startPipeline}
-                loading={running}
-                gradient={{ from: 'blue', to: 'cyan' }}
-                variant="gradient"
-              >
-                {running ? '正在运行...' : '开始全自动流程'}
-              </Button>
+              <Group>
+                {ap.running && (
+                  <Button size="md" color="red" variant="light" leftSection={<IconPlayerStop size={18} />} onClick={() => { pipelineRef.current = false; ap.stopPipeline(); }}>
+                    停止
+                  </Button>
+                )}
+                <Button size="lg" leftSection={<IconPlayerPlay size={20} />} onClick={startPipeline} loading={ap.running} disabled={ap.running} gradient={{ from: 'blue', to: 'cyan' }} variant="gradient">
+                  {ap.running ? '正在运行...' : ap.summary ? '重新运行' : '开始全自动流程'}
+                </Button>
+              </Group>
             </Group>
 
-            {running && (
-              <Progress
-                value={((currentStep + 1) / steps.length) * 100}
-                animated
-                size="lg"
-                radius="xl"
-              />
-            )}
+            {ap.running && <Progress value={((ap.currentStep + 1) / ap.steps.length) * 100} animated size="lg" radius="xl" />}
 
             <Divider />
 
+            {/* 步骤卡片 */}
             <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
-              {steps.map((step, index) => (
-                <Card
-                  key={step.id}
-                  withBorder
-                  p="md"
-                  radius="md"
-                  style={{
-                    borderColor: step.status === 'running' ? 'var(--mantine-color-blue-4)' : 
-                                 step.status === 'done' ? 'var(--mantine-color-green-4)' : 
-                                 step.status === 'error' ? 'var(--mantine-color-red-4)' : undefined,
-                    opacity: step.status === 'idle' ? 0.6 : 1,
-                  }}
-                >
+              {ap.steps.map((step) => (
+                <Card key={step.id} withBorder p="md" radius="md" style={{
+                  borderColor: step.status === 'running' ? 'var(--mantine-color-blue-4)' : step.status === 'done' ? 'var(--mantine-color-green-4)' : step.status === 'error' ? 'var(--mantine-color-red-4)' : undefined,
+                  opacity: step.status === 'idle' ? 0.6 : 1,
+                }}>
                   <Stack gap="xs">
                     <Group gap="sm">
-                      <ThemeIcon
-                        size={36}
-                        radius="md"
-                        color={getStepColor(step.status)}
-                        variant={step.status === 'running' ? 'light' : step.status === 'done' ? 'filled' : 'light'}
-                      >
-                        {getStepIcon(step)}
+                      <ThemeIcon size={36} radius="md" color={stepColor(step.status)} variant={step.status === 'running' ? 'light' : step.status === 'done' ? 'filled' : 'light'}>
+                        {stepIcon(step)}
                       </ThemeIcon>
                       <div>
                         <Text fw={600} size="sm">{step.label}</Text>
-                        <Badge size="xs" color={getStepColor(step.status)} variant="light">
-                          {step.status === 'idle' ? '等待中' : 
-                           step.status === 'running' ? '运行中' : 
-                           step.status === 'done' ? '已完成' : '失败'}
+                        <Badge size="xs" color={stepColor(step.status)} variant="light">
+                          {step.status === 'idle' ? '等待中' : step.status === 'running' ? '运行中' : step.status === 'done' ? '已完成' : '失败'}
                         </Badge>
                       </div>
                     </Group>
                     <Text size="xs" c="dimmed">{step.description}</Text>
-                    {step.detail && (
-                      <Text size="xs" fw={500} c={step.status === 'error' ? 'red' : 'green'}>
-                        {step.detail}
-                      </Text>
-                    )}
+                    {step.detail && <Text size="xs" fw={500} c={step.status === 'error' ? 'red' : 'green'}>{step.detail}</Text>}
                   </Stack>
                 </Card>
               ))}
@@ -474,76 +347,50 @@ export default function AutoPilot() {
           </Stack>
         </Card>
 
+        {/* AI 活动日志 */}
+        {ap.logs.length > 0 && (
+          <Card withBorder shadow="sm" radius="md" padding="lg">
+            <Stack gap="sm">
+              <Group justify="space-between">
+                <Group gap="sm">
+                  <IconRobot size={20} color="violet" />
+                  <Text fw={600}>AI 活动日志</Text>
+                  <Badge size="sm" color="violet" variant="light">{ap.logs.length} 条</Badge>
+                </Group>
+              </Group>
+              <Text size="xs" c="dimmed">点击条目查看 AI 思维链、发送的 Prompt 和返回结果</Text>
+              <ScrollArea h={ap.logs.length > 15 ? 400 : undefined}>
+                <div style={{ padding: '4px 0' }}>
+                  {ap.logs.map((entry) => <LogItem key={entry.id} entry={entry} />)}
+                </div>
+              </ScrollArea>
+            </Stack>
+          </Card>
+        )}
+
         {/* 结果摘要 */}
-        {summary && (
+        {ap.summary && (
           <Card withBorder shadow="sm" radius="md" padding="xl">
             <Stack gap="lg">
               <Group gap="sm">
-                <ThemeIcon size={40} radius="md" color="green" variant="filled">
-                  <IconCheck size={20} />
-                </ThemeIcon>
+                <ThemeIcon size={40} radius="md" color="green" variant="filled"><IconCheck size={20} /></ThemeIcon>
                 <div>
                   <Title order={3}>全流程完成！</Title>
                   <Text c="dimmed">AI 已为你完成所有求职准备工作</Text>
                 </div>
               </Group>
-
               <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} spacing="md">
-                <Paper withBorder p="md" radius="md" ta="center">
-                  <Text size="xl" fw={700} c="blue">{summary.jobsFound}</Text>
-                  <Text size="xs" c="dimmed">发现岗位</Text>
-                </Paper>
-                <Paper withBorder p="md" radius="md" ta="center">
-                  <Text size="xl" fw={700} c="cyan">{summary.jobsEvaluated}</Text>
-                  <Text size="xs" c="dimmed">已评估</Text>
-                </Paper>
-                <Paper withBorder p="md" radius="md" ta="center">
-                  <Text size="xl" fw={700} c="green">{summary.topJobs}</Text>
-                  <Text size="xs" c="dimmed">推荐岗位</Text>
-                </Paper>
-                <Paper withBorder p="md" radius="md" ta="center">
-                  <Text size="xl" fw={700} c="orange">{summary.tracksCreated}</Text>
-                  <Text size="xs" c="dimmed">创建跟踪</Text>
-                </Paper>
-                <Paper withBorder p="md" radius="md" ta="center">
-                  <Text size="xl" fw={700} c="violet">{summary.resumesGenerated}</Text>
-                  <Text size="xs" c="dimmed">优化简历</Text>
-                </Paper>
-                <Paper withBorder p="md" radius="md" ta="center">
-                  <Text size="xl" fw={700} c="grape">{summary.storiesGenerated}</Text>
-                  <Text size="xs" c="dimmed">STAR故事</Text>
-                </Paper>
+                <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="blue">{ap.summary.jobsFound}</Text><Text size="xs" c="dimmed">发现岗位</Text></Paper>
+                <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="cyan">{ap.summary.jobsEvaluated}</Text><Text size="xs" c="dimmed">已评估</Text></Paper>
+                <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="green">{ap.summary.topJobs}</Text><Text size="xs" c="dimmed">推荐岗位</Text></Paper>
+                <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="orange">{ap.summary.tracksCreated}</Text><Text size="xs" c="dimmed">创建跟踪</Text></Paper>
+                <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="violet">{ap.summary.resumesGenerated}</Text><Text size="xs" c="dimmed">优化简历</Text></Paper>
+                <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="grape">{ap.summary.storiesGenerated}</Text><Text size="xs" c="dimmed">STAR故事</Text></Paper>
               </SimpleGrid>
-
               <Group justify="center" gap="md">
-                <Button
-                  leftSection={<IconChartBar size={16} />}
-                  onClick={() => navigate('/tracker')}
-                >
-                  查看投递跟踪
-                </Button>
-                <Button
-                  variant="light"
-                  leftSection={<IconFileDescription size={16} />}
-                  onClick={() => navigate('/resume-generator')}
-                >
-                  查看优化简历
-                </Button>
-                <Button
-                  variant="light"
-                  leftSection={<IconMessageCircle size={16} />}
-                  onClick={() => navigate('/interview')}
-                >
-                  查看面试准备
-                </Button>
-                <Button
-                  variant="outline"
-                  leftSection={<IconRefresh size={16} />}
-                  onClick={startPipeline}
-                  loading={running}
-                >
-                  重新运行
-                </Button>
+                <Button leftSection={<IconChartBar size={16} />} onClick={() => navigate('/tracker')}>查看投递跟踪</Button>
+                <Button variant="light" leftSection={<IconFileDescription size={16} />} onClick={() => navigate('/resume-generator')}>查看优化简历</Button>
+                <Button variant="light" leftSection={<IconMessageCircle size={16} />} onClick={() => navigate('/interview')}>查看面试准备</Button>
               </Group>
             </Stack>
           </Card>

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { Container, Title, Text, Stack, Card, SimpleGrid, ThemeIcon, Button, AppShell, NavLink, Group, Burger, ScrollArea } from '@mantine/core';
+import { Container, Title, Text, Stack, Card, SimpleGrid, ThemeIcon, Button, AppShell, NavLink, Group, Burger, ScrollArea, Progress, Loader, Badge } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBrain, IconBuilding, IconSparkles,
@@ -8,6 +8,7 @@ import {
   IconDatabase, IconRobot, IconDownload,
   IconHome, IconListDetails, IconTimeline,
   IconTemplate, IconSearch, IconRocket,
+  IconPlayerStop, IconX,
 } from '@tabler/icons-react';
 
 import { useUserStore } from './stores/useUserStore';
@@ -18,6 +19,7 @@ import { useEvaluationStore } from './stores/useEvaluationStore';
 import { useTrackerStore } from './stores/useTrackerStore';
 import { useInterviewStore } from './stores/useInterviewStore';
 import { useResumeStore } from './stores/useResumeStore';
+import { useAutoPilotStore } from './stores/useAutoPilotStore';
 import PersonalAssessment from './components/assessment/PersonalAssessment';
 import MBTIQuestionnaire from './components/assessment/MBTIQuestionnaire';
 import BigFiveQuestionnaire from './components/assessment/BigFiveQuestionnaire';
@@ -99,6 +101,57 @@ function HomePage() {
   );
 }
 
+/** 全局悬浮进度条 - 当 AI 全自动流程运行时在任何页面都可见 */
+function AutoPilotBanner() {
+  const { running, currentStep, steps, summary } = useAutoPilotStore();
+  if (!running && !summary) return null;
+  const currentStepDef = currentStep >= 0 && currentStep < steps.length ? steps[currentStep] : null;
+  const isDone = !!summary;
+
+  return (
+    <div style={{
+      position: 'sticky', top: 0, zIndex: 100, marginBottom: 12,
+      background: isDone ? 'var(--mantine-color-green-1)' : 'var(--mantine-color-blue-0)',
+      border: isDone ? '1px solid var(--mantine-color-green-4)' : '1px solid var(--mantine-color-blue-3)',
+      borderRadius: 8, padding: '8px 16px',
+    }}>
+      <Group justify="space-between" gap="sm">
+        <Group gap="sm" style={{ flex: 1 }}>
+          <Badge color={isDone ? 'green' : 'blue'} variant="filled" size="sm">
+            {isDone ? '✅ 完成' : '🚀 AI 自动流程'}
+          </Badge>
+          <Text size="sm" fw={500}>
+            {isDone
+              ? `已发现 ${summary.jobsFound} 个岗位，推荐 ${summary.topJobs} 个`
+              : currentStepDef
+                ? `${currentStepDef.label}...`
+                : '准备中...'}
+          </Text>
+          {!isDone && currentStepDef && (
+            <Loader size="xs" />
+          )}
+        </Group>
+        {running && (
+          <Group gap="xs">
+            <Text size="xs" c="dimmed">{currentStep + 1}/{steps.length}</Text>
+            <Button size="compact-xs" variant="subtle" component={Link} to="/autopilot">
+              查看详情
+            </Button>
+          </Group>
+        )}
+        {isDone && (
+          <Button size="compact-xs" variant="subtle" component={Link} to="/autopilot">
+            查看结果
+          </Button>
+        )}
+      </Group>
+      {running && (
+        <Progress value={((currentStep + 1) / steps.length) * 100} size="xs" radius="xl" mt={4} animated />
+      )}
+    </div>
+  );
+}
+
 function PageWrapper({ children }: { children: React.ReactNode }) {
   return (
     <Container size="lg" py="xl">
@@ -170,6 +223,8 @@ export default function App() {
       <AppShell.Main>
         {/* 免责公告：首次启动自动弹出；设置页可通过 reopenDisclaimer() 重新打开 */}
         <DisclaimerDialog />
+        {/* AI 全自动流程浮窗进度条 */}
+        <AutoPilotBanner />
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/autopilot" element={<AutoPilot />} />
