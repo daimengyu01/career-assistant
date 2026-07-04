@@ -229,4 +229,220 @@ export function registerAiHandlers() {
       throw error;
     }
   });
+
+  // AI 自动解析简历文本，提取结构化个人信息
+  ipcMain.handle('ai:parseResume', async (_event, resumeText: string) => {
+    try {
+      const provider = getActiveProvider();
+      const prompt = `你是一个简历解析专家。请从以下简历文本中提取结构化信息，返回纯JSON（不要markdown代码块）：
+
+简历内容：
+${resumeText}
+
+请返回以下JSON格式：
+{
+  "name": "姓名",
+  "age": 22,
+  "major": "专业",
+  "education": "学历（本科/硕士/博士）",
+  "graduationYear": 2025,
+  "skills": ["技能1", "技能2"],
+  "experience": "工作/实习经历摘要",
+  "projects": "项目经历摘要",
+  "interests": ["兴趣方向1", "兴趣方向2"],
+  "careerGoals": "职业目标",
+  "selfIntro": "基于简历生成的自我介绍（100字内）",
+  "identity": "student/fresh_grad/career_switcher/experienced"
+}
+
+要求：
+1. 字段缺失用合理的默认值
+2. skills 从简历中提取所有技术栈和工具
+3. interests 从经历中推断职业兴趣方向
+4. identity 根据毕业年份和经验自动判断
+5. 只返回JSON，不要其他文字`;
+
+      const response = await callChatCompletions(provider, [
+        { role: 'system', content: '你是简历解析专家，只返回JSON格式数据，不要任何额外文字。' },
+        { role: 'user', content: prompt },
+      ]);
+
+      let jsonStr = response.content.trim();
+      // 容错：剥离 markdown 代码块
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBrace = jsonStr.indexOf('{');
+      const lastBrace = jsonStr.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        jsonStr = jsonStr.slice(firstBrace, lastBrace + 1);
+      }
+      return JSON.parse(jsonStr);
+    } catch (error) {
+      console.error('ai:parseResume error:', error);
+      throw sanitizeAxiosError(error);
+    }
+  });
+
+  // AI 从用户资料生成匹配的搜索关键词
+  ipcMain.handle('ai:suggestSearchQueries', async (_event, profile: any) => {
+    try {
+      const provider = getActiveProvider();
+      const prompt = `基于以下求职者信息，生成5个招聘网站搜索关键词组合，用于自动搜索匹配岗位：
+
+求职者信息：
+- 专业：${profile.major || '未知'}
+- 技能：${(profile.skills || []).join('、') || '未知'}
+- 兴趣：${(profile.interests || []).join('、') || '未知'}
+- 职业目标：${profile.careerGoals || '未知'}
+- 身份：${profile.identity || '未知'}
+
+请返回纯JSON数组，每个元素是一个搜索词（中文）：
+["搜索词1", "搜索词2", "搜索词3", "搜索词4", "搜索词5"]
+
+要求：
+1. 搜索词要具体，适合在Boss直聘/拉勾等平台搜索
+2. 结合专业和技能，不要太宽泛
+3. 只返回JSON数组`;
+
+      const response = await callChatCompletions(provider, [
+        { role: 'system', content: '你是招聘搜索专家，只返回JSON数组，不要任何额外文字。' },
+        { role: 'user', content: prompt },
+      ]);
+
+      let jsonStr = response.content.trim();
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBracket = jsonStr.indexOf('[');
+      const lastBracket = jsonStr.lastIndexOf(']');
+      if (firstBracket >= 0 && lastBracket > firstBracket) {
+        jsonStr = jsonStr.slice(firstBracket, lastBracket + 1);
+      }
+      return JSON.parse(jsonStr);
+    } catch (error) {
+      console.error('ai:suggestSearchQueries error:', error);
+      throw sanitizeAxiosError(error);
+    }
+  });
+
+  // AI 为单个岗位生成优化简历内容
+  ipcMain.handle('ai:generateResume', async (_event, params: { resumeText: string; jobTitle: string; company: string; jobDescription: string; keywords: string[] }) => {
+    try {
+      const provider = getActiveProvider();
+      const prompt = `你是一个简历优化专家。请根据以下信息，生成一份针对特定岗位的优化简历：
+
+原始简历：
+${params.resumeText}
+
+目标岗位：${params.jobTitle} @ ${params.company}
+岗位描述：${params.jobDescription}
+需要突出的关键词：${(params.keywords || []).join('、')}
+
+请生成一份优化后的简历内容（纯文本格式），要求：
+1. 保持原始简历的核心经历
+2. 根据岗位需求重新组织和措辞
+3. 自然地融入关键词
+4. 突出与岗位最相关的技能和经历
+5. 使用专业的简历语言`;
+
+      const response = await callChatCompletions(provider, [
+        { role: 'system', content: '你是简历优化专家，直接输出优化后的简历内容。' },
+        { role: 'user', content: prompt },
+      ]);
+
+      return response.content;
+    } catch (error) {
+      console.error('ai:generateResume error:', error);
+      throw sanitizeAxiosError(error);
+    }
+  });
+
+  // AI 为岗位生成STAR故事
+  ipcMain.handle('ai:generateSTARStories', async (_event, params: { resumeText: string; profile: any; jobTitle: string; company: string; count?: number }) => {
+    try {
+      const provider = getActiveProvider();
+      const count = params.count || 3;
+      const prompt = `基于以下求职者信息和目标岗位，生成${count}个STAR面试故事：
+
+求职者简历：${params.resumeText}
+求职者背景：${JSON.stringify(params.profile || {})}
+目标岗位：${params.jobTitle} @ ${params.company}
+
+请返回纯JSON数组，每个故事包含：
+[{
+  "title": "故事标题",
+  "competency": "能力维度（如problem-solving/leadership/teamwork/communication）",
+  "situation": "情境描述（2-3句）",
+  "task": "任务描述（1-2句）",
+  "action": "行动描述（3-4句，具体做了什么）",
+  "result": "结果描述（量化成果）",
+  "reflection": "反思总结（1-2句）",
+  "tags": ["标签1", "标签2"]
+}]
+
+要求：
+1. 故事必须基于简历中的真实经历
+2. 每个故事对应不同的能力维度
+3. 结果部分尽量量化
+4. 只返回JSON数组`;
+
+      const response = await callChatCompletions(provider, [
+        { role: 'system', content: '你是面试准备专家，只返回JSON数组，不要任何额外文字。' },
+        { role: 'user', content: prompt },
+      ]);
+
+      let jsonStr = response.content.trim();
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBracket = jsonStr.indexOf('[');
+      const lastBracket = jsonStr.lastIndexOf(']');
+      if (firstBracket >= 0 && lastBracket > firstBracket) {
+        jsonStr = jsonStr.slice(firstBracket, lastBracket + 1);
+      }
+      return JSON.parse(jsonStr);
+    } catch (error) {
+      console.error('ai:generateSTARStories error:', error);
+      throw sanitizeAxiosError(error);
+    }
+  });
+
+  // AI 为岗位生成面试问题
+  ipcMain.handle('ai:generateInterviewQuestions', async (_event, params: { jobTitle: string; company: string; jobDescription: string; count?: number }) => {
+    try {
+      const provider = getActiveProvider();
+      const count = params.count || 5;
+      const prompt = `基于以下岗位信息，生成${count}个可能的面试问题：
+
+岗位：${params.jobTitle} @ ${params.company}
+岗位描述：${params.jobDescription || '无'}
+
+请返回纯JSON数组：
+[{
+  "question_text": "问题内容",
+  "question_type": "behavioral/technical/situational"
+}]
+
+要求：
+1. 涵盖行为面试、技术面试、情境面试
+2. 问题要具体，不要太泛
+3. 只返回JSON数组`;
+
+      const response = await callChatCompletions(provider, [
+        { role: 'system', content: '你是面试准备专家，只返回JSON数组，不要任何额外文字。' },
+        { role: 'user', content: prompt },
+      ]);
+
+      let jsonStr = response.content.trim();
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBracket = jsonStr.indexOf('[');
+      const lastBracket = jsonStr.lastIndexOf(']');
+      if (firstBracket >= 0 && lastBracket > firstBracket) {
+        jsonStr = jsonStr.slice(firstBracket, lastBracket + 1);
+      }
+      return JSON.parse(jsonStr);
+    } catch (error) {
+      console.error('ai:generateInterviewQuestions error:', error);
+      throw sanitizeAxiosError(error);
+    }
+  });
 }

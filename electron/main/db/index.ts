@@ -200,6 +200,23 @@ CREATE TABLE IF NOT EXISTS application_tracker (
   FOREIGN KEY (job_listing_id) REFERENCES job_listings(id)
 );
 
+CREATE TABLE IF NOT EXISTS evaluation_results (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  job_listing_id TEXT,
+  overall_score REAL DEFAULT 0,
+  overall_letter TEXT DEFAULT 'F',
+  dimensions TEXT DEFAULT '[]',
+  summary TEXT,
+  strengths TEXT DEFAULT '[]',
+  weaknesses TEXT DEFAULT '[]',
+  recommendations TEXT DEFAULT '[]',
+  interview_prep TEXT DEFAULT '[]',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES user_profiles(id),
+  FOREIGN KEY (job_listing_id) REFERENCES job_listings(id)
+);
+
 CREATE TABLE IF NOT EXISTS evaluation_weights (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -295,7 +312,22 @@ export async function initDatabase() {
       isNewDatabase = true;
     }
 
-    (db as any).run(SCHEMA_SQL);
+    // 将 SCHEMA_SQL 拆分为多个语句并逐个执行
+    const statements = SCHEMA_SQL.split(';')
+      .map(stmt => stmt.trim())
+      .filter(stmt => stmt.length > 0);
+    
+    for (const stmt of statements) {
+      try {
+        (db as any).run(stmt);
+      } catch (err) {
+        // 忽略 "already exists" 错误，其他错误记录日志
+        const errMsg = (err as Error).message || '';
+        if (!errMsg.includes('already exists')) {
+          console.warn('Schema statement warning:', errMsg, 'Statement:', stmt.substring(0, 50));
+        }
+      }
+    }
     
     // 如果是新数据库，添加示例数据
     if (isNewDatabase) {

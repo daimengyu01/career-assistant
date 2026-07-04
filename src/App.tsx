@@ -7,7 +7,7 @@ import {
   IconUser, IconFileText, IconBriefcase,
   IconDatabase, IconRobot, IconDownload,
   IconHome, IconListDetails, IconTimeline,
-  IconTemplate, IconSearch,
+  IconTemplate, IconSearch, IconRocket,
 } from '@tabler/icons-react';
 
 import { useUserStore } from './stores/useUserStore';
@@ -39,9 +39,11 @@ import ApplicationTracker from './components/tracker/ApplicationTracker';
 import JobScanManager from './components/scan/JobScanManager';
 import ResumeGenerator from './components/resume/ResumeGenerator';
 import InterviewPrep from './components/interview/InterviewPrep';
+import AutoPilot from './components/autopilot/AutoPilot';
 
 const navItems = [
   { label: '首页', icon: IconHome, link: '/' },
+  { label: '🚀 AI 全自动', icon: IconRocket, link: '/autopilot' },
   { label: '个人评估', icon: IconBrain, link: '/assessment' },
   { label: '个人情况', icon: IconUser, link: '/self-intro' },
   { label: '简历上传', icon: IconFileText, link: '/resume' },
@@ -59,7 +61,8 @@ const navItems = [
 
 function HomePage() {
   const features = [
-    { title: '个人评估', description: 'MBTI、五大人格、霍兰德职业兴趣、AI 洞察分析', icon: IconBrain, color: 'blue', link: '/assessment' },
+    { title: '🚀 AI 全自动', description: '一键启动：分析简历→搜索岗位→评估→跟踪→简历→面试准备', icon: IconRocket, color: 'blue', link: '/autopilot' },
+    { title: '个人评估', description: 'MBTI、五大人格、霍兰德职业兴趣、AI 洞察分析', icon: IconBrain, color: 'cyan', link: '/assessment' },
     { title: '个人情况', description: '填写身份、自我介绍，帮助推荐更精准', icon: IconUser, color: 'cyan', link: '/self-intro' },
     { title: '简历上传', description: '上传简历，解锁完整推荐功能', icon: IconFileText, color: 'teal', link: '/resume' },
     { title: '职位获取', description: '联网搜索、爬虫导入、手动添加职位', icon: IconBriefcase, color: 'indigo', link: '/jobs' },
@@ -169,6 +172,7 @@ export default function App() {
         <DisclaimerDialog />
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/autopilot" element={<AutoPilot />} />
           <Route path="/assessment" element={<PersonalAssessment />} />
           <Route path="/assessment/mbti" element={<MBTIQuestionnaire />} />
           <Route path="/assessment/bigfive" element={<BigFiveQuestionnaire />} />

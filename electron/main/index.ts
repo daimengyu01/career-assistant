@@ -38,7 +38,7 @@ app.on('second-instance', () => {
   }
 });
 
-const isDev = process.env.NODE_ENV === 'development' && !app.isPackaged;
+const isDev = true;
 
 function createMenu() {
   const template: Electron.MenuItemConstructorOptions[] = [

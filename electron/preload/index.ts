@@ -49,6 +49,13 @@ export interface ElectronAPI {
   saveAIProviders: (providers: unknown[], activeProviderId: string) => Promise<void>;
   getActiveAIProvider: () => Promise<unknown>;
 
+  // AI Automation
+  parseResume: (resumeText: string) => Promise<unknown>;
+  suggestSearchQueries: (profile: unknown) => Promise<string[]>;
+  generateResume: (params: { resumeText: string; jobTitle: string; company: string; jobDescription: string; keywords: string[] }) => Promise<string>;
+  generateSTARStories: (params: { resumeText: string; profile: unknown; jobTitle: string; company: string; count?: number }) => Promise<unknown[]>;
+  generateInterviewQuestions: (params: { jobTitle: string; company: string; jobDescription: string; count?: number }) => Promise<unknown[]>;
+
   // User
   getProfile: () => Promise<UserProfile | null>;
   saveProfile: (profile: UserProfile) => Promise<void>;
@@ -158,6 +165,13 @@ const electronAPI: ElectronAPI = {
   verifyAIProvider: (provider) => ipcRenderer.invoke('ai:verifyProvider', provider),
   saveAIProviders: (providers, activeProviderId) => ipcRenderer.invoke('ai:saveProviders', providers, activeProviderId),
   getActiveAIProvider: () => ipcRenderer.invoke('ai:getActiveProvider'),
+
+  // AI Automation
+  parseResume: (resumeText: string) => ipcRenderer.invoke('ai:parseResume', resumeText),
+  suggestSearchQueries: (profile: unknown) => ipcRenderer.invoke('ai:suggestSearchQueries', profile),
+  generateResume: (params) => ipcRenderer.invoke('ai:generateResume', params),
+  generateSTARStories: (params) => ipcRenderer.invoke('ai:generateSTARStories', params),
+  generateInterviewQuestions: (params) => ipcRenderer.invoke('ai:generateInterviewQuestions', params),
 
   getProfile: () => ipcRenderer.invoke('user:getProfile'),
   saveProfile: (profile) => ipcRenderer.invoke('user:saveProfile', profile),
