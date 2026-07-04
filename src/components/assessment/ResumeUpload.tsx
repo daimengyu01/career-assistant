@@ -62,14 +62,19 @@ export default function ResumeUpload() {
     let text = '';
 
     if (f.name.toLowerCase().endsWith('.pdf')) {
-      // PDF：通过主进程提取文本
+      // PDF：先尝试 file.path，sandbox 模式下为空则用 arrayBuffer 发送到主进程
       const filePath = (f as any).path;
-      if (!filePath || !window.electronAPI?.extractPdfText) {
-        setExtractError('无法获取文件路径，请手动粘贴简历内容');
-        return;
-      }
       try {
-        const result = await window.electronAPI.extractPdfText(filePath);
+        let result: any;
+        if (filePath && window.electronAPI?.extractPdfText) {
+          result = await window.electronAPI.extractPdfText(filePath);
+        } else if (window.electronAPI?.extractPdfFromBuffer) {
+          const buf = await f.arrayBuffer();
+          result = await window.electronAPI.extractPdfFromBuffer(buf);
+        } else {
+          setExtractError('PDF 解析功能不可用，请手动粘贴');
+          return;
+        }
         if (result.success) {
           text = result.text;
           setResumeText(text);

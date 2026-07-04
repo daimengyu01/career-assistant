@@ -62,6 +62,7 @@ export interface ElectronAPI {
   getResume: () => Promise<unknown>;
   saveResume: (resume: unknown) => Promise<void>;
   extractPdfText: (filePath: string) => Promise<{ success: boolean; text: string; pageCount: number }>;
+  extractPdfFromBuffer: (buffer: ArrayBuffer) => Promise<{ success: boolean; text: string; pageCount: number }>;
   deleteResume: (resumeId: string) => Promise<{ success: boolean }>;
   getAllResumes: () => Promise<unknown[]>;
 

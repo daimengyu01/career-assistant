@@ -17,6 +17,23 @@ async function getPdfjsLib() {
   return pdfjsLib;
 }
 
+async function extractPdfFromBuffer(buf: Buffer | Uint8Array) {
+  const lib = await getPdfjsLib();
+  const data = new Uint8Array(buf);
+  const doc = await lib.getDocument({ data, isEvalSupported: false, disableJavaScript: true }).promise;
+  let text = '';
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map((item: any) => item.str || '').join(' ') + '\n';
+  }
+  const result = text.trim();
+  if (!result) {
+    return { success: false, text: 'PDF 内容为空或为扫描件（无文字层），请手动粘贴', pageCount: doc.numPages };
+  }
+  return { success: true, text: result, pageCount: doc.numPages };
+}
+
 /**
  * 用户档案与简历 IPC 处理器
  *
@@ -154,42 +171,40 @@ export function registerUserHandlers() {
     }
   });
 
-  // 提取 PDF 文本
+  // 通过文件路径提取 PDF 文本
   ipcMain.handle('user:extractPdfText', async (_event, filePath: string) => {
     try {
       if (!filePath) throw new Error('未提供文件路径');
-
       const resolved = path.resolve(filePath);
       if (!/\.pdf$/i.test(resolved)) {
         return { success: false, text: '仅支持 PDF 文件', pageCount: 0 };
       }
-
       const fs = require('fs');
       if (!fs.existsSync(filePath)) throw new Error(`文件不存在: ${filePath}`);
-
       const stat = fs.statSync(filePath);
       if (stat.size > 20 * 1024 * 1024) {
         return { success: false, text: 'PDF 文件过大（超过 20MB）', pageCount: 0 };
       }
-
-      const lib = await getPdfjsLib();
-      const data = new Uint8Array(fs.readFileSync(filePath));
-      const doc = await lib.getDocument({ data, isEvalSupported: false, disableJavaScript: true }).promise;
-      let text = '';
-      for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i);
-        const content = await page.getTextContent();
-        text += content.items.map((item: any) => item.str || '').join(' ') + '\n';
-      }
-      const result = text.trim();
-      if (!result) {
-        return { success: false, text: 'PDF 内容为空或为扫描件（无文字层），请手动粘贴简历内容', pageCount: doc.numPages };
-      }
-      return { success: true, text: result, pageCount: doc.numPages };
+      return await extractPdfFromBuffer(fs.readFileSync(filePath));
     } catch (error) {
       console.error('user:extractPdfText error:', error);
       const msg = (error as Error).message || '未知错误';
       return { success: false, text: `PDF 解析失败：${msg}，请手动粘贴简历内容`, pageCount: 0 };
+    }
+  });
+
+  // 通过 ArrayBuffer 提取 PDF 文本（sandbox 模式下 file.path 为空时使用）
+  ipcMain.handle('user:extractPdfFromBuffer', async (_event, buffer: ArrayBuffer) => {
+    try {
+      if (!buffer || buffer.byteLength === 0) throw new Error('文件内容为空');
+      if (buffer.byteLength > 20 * 1024 * 1024) {
+        return { success: false, text: 'PDF 文件过大（超过 20MB）', pageCount: 0 };
+      }
+      return await extractPdfFromBuffer(Buffer.from(buffer));
+    } catch (error) {
+      console.error('user:extractPdfFromBuffer error:', error);
+      const msg = (error as Error).message || '未知错误';
+      return { success: false, text: `PDF 解析失败：${msg}，请手动粘贴`, pageCount: 0 };
     }
   });
 

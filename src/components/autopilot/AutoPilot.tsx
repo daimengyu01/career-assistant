@@ -62,8 +62,14 @@ export default function AutoPilot() {
   const navigate = useNavigate();
   const profile = useUserStore((s) => s.profile);
   const resumeText = useUserStore((s) => s.profile?.resumeText) || '';
+  const selfIntro = useUserStore((s) => s.profile?.selfIntro) || '';
   const [running, setRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState(-1);
+
+  // 组件挂载时加载最新 profile
+  useEffect(() => {
+    useUserStore.getState().loadFromBackend();
+  }, []);
   const [steps, setSteps] = useState<PipelineStep[]>([
     { id: 'parse', label: 'AI 分析简历', description: '从简历中提取技能、经历、兴趣等结构化信息', icon: <IconFileText size={20} />, status: 'idle' },
     { id: 'search', label: '智能搜索岗位', description: '根据你的资料自动生成搜索词，搜索匹配岗位', icon: <IconSearch size={20} />, status: 'idle' },
@@ -87,10 +93,19 @@ export default function AutoPilot() {
   };
 
   const startPipeline = async () => {
+    // 确保 profile 已加载
     if (!profile) {
-      alert('请先完善个人资料');
-      return;
+      await useUserStore.getState().loadFromBackend();
     }
+    const currentProfile = useUserStore.getState().profile || {
+      id: 'default',
+      name: '求职者',
+      age: 22,
+      major: '计算机科学',
+      personality: {},
+      interests: [],
+      riskPreference: 'balanced',
+    } as any;
 
     setRunning(true);
     abortRef.current = false;
@@ -108,20 +123,20 @@ export default function AutoPilot() {
       setCurrentStep(0);
       updateStep('parse', { status: 'running' });
       
-      const parsedProfile = await window.electronAPI.parseResume(resumeText || profile.selfIntro || '暂无简历');
+      const parsedProfile = await window.electronAPI.parseResume(resumeText || currentProfile.selfIntro || '暂无简历');
       if (abortRef.current) return;
       
       // 自动填充用户资料
       await useUserStore.getState().updateProfile({
-        name: (parsedProfile as any).name || profile.name,
-        major: (parsedProfile as any).major || profile.major,
-        age: (parsedProfile as any).age || profile.age,
+        name: (parsedProfile as any).name || currentProfile.name,
+        major: (parsedProfile as any).major || currentProfile.major,
+        age: (parsedProfile as any).age || currentProfile.age,
         education: (parsedProfile as any).education,
         graduationYear: (parsedProfile as any).graduationYear,
         careerGoals: (parsedProfile as any).careerGoals,
-        selfIntro: (parsedProfile as any).selfIntro || profile.selfIntro,
-        interests: (parsedProfile as any).interests || profile.interests,
-      });
+        selfIntro: (parsedProfile as any).selfIntro || currentProfile.selfIntro,
+        interests: (parsedProfile as any).interests || currentProfile.interests,
+      } as any);
       
       updateStep('parse', { 
         status: 'done', 
@@ -174,13 +189,13 @@ export default function AutoPilot() {
       setCurrentStep(2);
       updateStep('evaluate', { status: 'running' });
       
-      const cv = resumeText || profile.selfIntro || '';
+      const cv = resumeText || currentProfile.selfIntro || '';
       const topJobList = allJobs.slice(0, 10); // 只评估前10个
       
       for (let i = 0; i < topJobList.length; i++) {
         if (abortRef.current) return;
         try {
-          await useEvaluationStore.getState().evaluateJob(topJobList[i], profile, cv);
+          await useEvaluationStore.getState().evaluateJob(topJobList[i], currentProfile, cv);
           jobsEvaluated++;
         } catch {
           // 评估失败继续
@@ -240,7 +255,7 @@ export default function AutoPilot() {
           });
           
           await useResumeStore.getState().addGeneratedResume({
-            user_id: profile.id || 'current-user',
+            user_id: currentProfile.id || 'current-user',
             job_listing_id: rec.job_listing_id,
             template_id: 'ai-generated',
             resume_content: optimizedResume,
@@ -270,7 +285,7 @@ export default function AutoPilot() {
           // 生成STAR故事
           const stories = await window.electronAPI.generateSTARStories({
             resumeText: cv,
-            profile,
+            profile: currentProfile,
             jobTitle: job.title,
             company: job.company,
             count: 2,
@@ -363,9 +378,9 @@ export default function AutoPilot() {
         </Group>
 
         {!profile?.selfIntro && !profile?.resumeText && (
-          <Alert color="yellow" title="需要先完善个人资料">
+          <Alert color="yellow" title="提示：请先完善个人资料">
             <Text size="sm" mb="sm">
-              AI 需要你的简历或个人介绍才能自动工作。请先上传简历或填写个人情况。
+              AI 需要你的简历或个人介绍才能自动工作。你也可以直接点击下方按钮，AI 会用默认信息尝试运行。
             </Text>
             <Group>
               <Button size="xs" onClick={() => navigate('/self-intro')}>填写个人情况</Button>
@@ -384,9 +399,9 @@ export default function AutoPilot() {
                 <div>
                   <Text fw={600} size="lg">一键启动</Text>
                   <Text size="sm" c="dimmed">
-                    {profile?.selfIntro || profile?.resumeText 
+                    {selfIntro || resumeText
                       ? '已检测到个人资料，点击开始全自动流程'
-                      : '请先填写个人资料或上传简历'}
+                      : '未检测到个人资料，点击后 AI 将用默认信息运行（建议先填写）'}
                   </Text>
                 </div>
               </Group>
@@ -395,7 +410,6 @@ export default function AutoPilot() {
                 leftSection={<IconPlayerPlay size={20} />}
                 onClick={startPipeline}
                 loading={running}
-                disabled={!profile?.selfIntro && !profile?.resumeText}
                 gradient={{ from: 'blue', to: 'cyan' }}
                 variant="gradient"
               >
