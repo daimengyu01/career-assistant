@@ -1,253 +1,462 @@
-import React, { useMemo } from 'react';
-import { Container, Title, Text, Stack, Card, SimpleGrid, Badge, Group, Timeline, Alert } from '@mantine/core';
-import { IconBriefcase, IconTrendingUp, IconStar, IconTarget } from '@tabler/icons-react';
+import { useState, useEffect, useRef } from 'react';
+import {
+  Container, Title, Text, Stack, Card, Badge, Group, Timeline, Alert,
+  Button, Textarea, Loader, Collapse, ThemeIcon, Divider, SimpleGrid,
+  Paper, ScrollArea, Tooltip, ActionIcon,
+} from '@mantine/core';
+import {
+  IconBriefcase, IconTrendingUp, IconStar, IconTarget, IconSchool,
+  IconSend, IconChevronDown, IconChevronUp, IconAlertTriangle, IconRobot,
+  IconClock, IconCurrency, IconMapPin, IconBuilding, IconUsers, IconBrain,
+  IconRoute, IconSparkles, IconCheck, IconX,
+} from '@tabler/icons-react';
+import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../stores/useUserStore';
 import { useAssessmentStore } from '../../stores/useAssessmentStore';
-import { useCompanyStore } from '../../stores/useCompanyStore';
+import AIActivityLog from '../common/AIActivityLog';
+import type { AILogEntry } from '../common/AIActivityLog';
+import { createLogEntry } from '../common/AIActivityLog';
 
-const CareerPathVisualization: React.FC = () => {
-  const profile = useUserStore((state) => state.profile);
-  const assessmentResults = useAssessmentStore((state) => state.results);
-  const companies = useCompanyStore((state) => state.companies);
+interface CareerStage {
+  ageRange: string;
+  title: string;
+  role: string;
+  salary: string;
+  skills: string[];
+  companies: string[];
+  description: string;
+  warning?: string;       // 反骗提醒
+  opportunityCost?: string;
+  aiAnswer?: string;      // 用户对该阶段提问后AI的回答
+  aiLoading?: boolean;
+}
+
+interface CareerPath {
+  currentAge: number;
+  currentRole: string;
+  stages: CareerStage[];
+  scamWarnings: string[];   // "挂羊头卖狗肉"常见骗局
+  overallAdvice: string;
+}
+
+export default function CareerPathVisualization() {
+  const navigate = useNavigate();
+  const profile = useUserStore((s) => s.profile);
+  const assessmentResults = useAssessmentStore((s) => s.results);
+
+  const [careerPath, setCareerPath] = useState<CareerPath | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [logs, setLogs] = useState<AILogEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  // 每个阶段的用户提问状态
+  const [questions, setQuestions] = useState<Record<number, string>>({});
+  const [answers, setAnswers] = useState<Record<number, { text: string; loading: boolean }>>({});
 
   const mbtiResult = assessmentResults.find((r) => r.type === 'mbti');
   const interestResult = assessmentResults.find((r) => r.type === 'interest');
 
-  const getCareerSuggestions = () => {
-    const suggestions: Array<{ title: string; description: string; color: string; icon: React.ReactNode }> = [];
+  const addLog = (entry: AILogEntry) => setLogs(prev => [...prev, entry]);
 
-    if (!mbtiResult && !interestResult) {
-      return suggestions;
+  // 生成职业路径
+  const generateCareerPath = async () => {
+    if (!profile) {
+      setError('请先完善个人档案');
+      return;
     }
+    setLoading(true);
+    setError(null);
+    setCareerPath(null);
+    setLogs([]);
+    setQuestions({});
+    setAnswers({});
 
-    const mbtiType = mbtiResult?.data as { type?: string };
-    const interestScores = interestResult?.data as { primaryType?: string; scores?: Array<{ category: string }> };
+    try {
+      const age = profile.age || 22;
+      const major = profile.major || '未知专业';
+      const education = profile.education || '本科';
+      const name = profile.name || '用户';
+      const selfIntro = (profile as any).selfIntro || '';
+      const interests = Array.isArray(profile.interests) ? profile.interests.join('、') : '未知';
+      const careerGoals = (profile as any).careerGoals || '未知';
+      const mbti = (mbtiResult?.data as any)?.type || '未知';
+      const resumeText = (profile as any).resumeText || '';
 
-    if (mbtiType?.type) {
-      const type = mbtiType.type;
-      
-      if (type.startsWith('E')) {
-        suggestions.push({
-          title: '销售/市场/公关',
-          description: '外向型性格适合需要频繁沟通的岗位',
-          color: 'blue',
-          icon: <IconBriefcase size={24} />,
-        });
-      }
-      if (type.startsWith('I')) {
-        suggestions.push({
-          title: '研发/技术/分析',
-          description: '内向型性格适合需要深度思考的专业岗位',
-          color: 'teal',
-          icon: <IconBriefcase size={24} />,
-        });
-      }
-      if (type.startsWith('N')) {
-        suggestions.push({
-          title: '产品/创新/战略',
-          description: '直觉型思维适合需要前瞻性思考的岗位',
-          color: 'violet',
-          icon: <IconBriefcase size={24} />,
-        });
-      }
-      if (type.startsWith('S')) {
-        suggestions.push({
-          title: '运营/财务/法务',
-          description: '实感型思维适合需要细致和规范的岗位',
-          color: 'orange',
-          icon: <IconBriefcase size={24} />,
-        });
-      }
-      if (type.startsWith('T')) {
-        suggestions.push({
-          title: '工程/数据/金融',
-          description: '思考型决策适合需要逻辑分析的岗位',
-          color: 'cyan',
-          icon: <IconBriefcase size={24} />,
-        });
-      }
-      if (type.startsWith('F')) {
-        suggestions.push({
-          title: 'HR/教育/咨询',
-          description: '情感型决策适合需要人际关商的岗位',
-          color: 'pink',
-          icon: <IconBriefcase size={24} />,
-        });
-      }
+      addLog(createLogEntry('info', `开始生成职业路径：${name}，${age}岁，${major}，${education}`));
+
+      const prompt = `你是一位资深职业规划师和人力资源专家。请为以下用户生成一份**详细的、现实的**职业发展路径规划。
+
+用户信息：
+- 姓名：${name}
+- 年龄：${age}岁
+- 专业：${major}
+- 学历：${education}
+- 性格类型：${mbti}
+- 兴趣方向：${interests}
+- 职业目标：${careerGoals}
+- 自我介绍：${selfIntro}
+${resumeText ? `- 简历摘要：${resumeText.slice(0, 500)}` : ''}
+
+请按以下JSON格式返回（不要markdown代码块）：
+
+{
+  "currentRole": "当前身份/角色描述",
+  "stages": [
+    {
+      "ageRange": "22-24岁",
+      "title": "阶段标题",
+      "role": "推荐岗位名称",
+      "salary": "薪资范围",
+      "skills": ["需要掌握的技能1", "技能2", "技能3"],
+      "companies": ["推荐公司1", "公司2"],
+      "description": "这个阶段详细说明（100字以上，包含具体该做什么、怎么做）",
+      "warning": "这个阶段常见的'挂羊头卖狗肉'骗局提醒（如有）",
+      "opportunityCost": "这个阶段如果选错路的机会成本分析"
     }
+  ],
+  "scamWarnings": [
+    "针对该专业/行业的常见招聘骗局1",
+    "骗局2",
+    "骗局3"
+  ],
+  "overallAdvice": "总体建议（200字以上，结合用户年龄、专业、市场现状给出真实可操作的建议）"
+}
 
-    if (interestScores?.primaryType) {
-      const primary = interestScores.primaryType;
-      const interestMap: Record<string, { title: string; description: string; color: string }> = {
-        R: { title: '技术/工程/制造', description: '动手能力强，适合技术类岗位', color: 'orange' },
-        I: { title: '研发/数据/学术', description: '喜欢研究，适合科研和技术岗位', color: 'blue' },
-        A: { title: '设计/创意/媒体', description: '富有创造力，适合创意类岗位', color: 'pink' },
-        S: { title: '服务/教育/医疗', description: '善于沟通，适合服务类岗位', color: 'green' },
-        E: { title: '管理/销售/创业', description: '有领导力，适合管理和创业', color: 'yellow' },
-        C: { title: '行政/财务/审计', description: '注重规范，适合事务类岗位', color: 'gray' },
-      };
+要求：
+1. 从当前年龄开始，每2-3年一个阶段，规划到45岁
+2. 每个阶段的薪资要合理真实
+3. 推荐的公司要是真实存在的中国知名企业
+4. 要特别提醒"挂羊头卖狗肉"的职位（比如管培生实际是销售、储备干部实际是流水线）
+5. 每个阶段要说明机会成本：选错路会浪费什么
+6. 要结合用户的食品工程专业背景，给出可行的转型路径
+7. skills要具体（如"Excel数据透视表"而非"数据分析能力"）
+8. description要具体可操作，不要空话套话`;
 
-      const interest = interestMap[primary];
-      if (interest) {
-        suggestions.push({
-          title: interest.title,
-          description: interest.description,
-          color: interest.color,
-          icon: <IconStar size={24} />,
-        });
+      addLog(createLogEntry('ai_call', '调用 AI 生成职业路径规划', {
+        toolName: 'chatWithAI',
+        prompt: prompt.slice(0, 500) + '...'
+      }));
+
+      const response = await window.electronAPI.chatWithAI([
+        { role: 'system', content: '你是资深职业规划师，只返回JSON格式的职业路径数据。' },
+        { role: 'user', content: prompt },
+      ]);
+
+      addLog(createLogEntry('ai_response', 'AI 返回职业路径规划', {
+        response: (response as string).slice(0, 500) + '...'
+      }));
+
+      // 解析JSON
+      let jsonStr = (response as string).trim();
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBrace = jsonStr.indexOf('{');
+      const lastBrace = jsonStr.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        jsonStr = jsonStr.slice(firstBrace, lastBrace + 1);
       }
-    }
 
-    return suggestions;
+      const data = JSON.parse(jsonStr);
+      setCareerPath({
+        currentAge: age,
+        currentRole: data.currentRole || '求职者',
+        stages: data.stages || [],
+        scamWarnings: data.scamWarnings || [],
+        overallAdvice: data.overallAdvice || '',
+      });
+
+      addLog(createLogEntry('success', `职业路径生成完成：${data.stages?.length || 0} 个阶段，${data.scamWarnings?.length || 0} 条风险提示`));
+
+    } catch (err: any) {
+      setError(`生成失败：${err.message || err}`);
+      addLog(createLogEntry('error', `生成失败：${err.message || err}`));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const suggestions = useMemo(() => getCareerSuggestions(), [mbtiResult, interestResult, companies]);
+  // 对某个阶段提问
+  const askAboutStage = async (stageIndex: number) => {
+    const q = questions[stageIndex];
+    if (!q?.trim() || !careerPath) return;
 
-  const getEducationStage = () => {
-    if (!profile?.graduationYear) return 'unknown';
-    const currentYear = new Date().getFullYear();
-    const diff = profile.graduationYear - currentYear;
-    if (diff > 2) return 'early';
-    if (diff > 0) return 'mid';
-    if (diff === 0) return 'graduating';
-    return 'experienced';
+    const stage = careerPath.stages[stageIndex];
+    setAnswers(prev => ({ ...prev, [stageIndex]: { text: '', loading: true } }));
+    setLogs(prev => [...prev, createLogEntry('ai_call', `对「${stage.title}」提问`, {
+      prompt: q,
+      toolName: 'chatWithAI',
+    })]);
+
+    try {
+      const response = await window.electronAPI.chatWithAI([
+        { role: 'system', content: `你是一位资深职业规划师。用户当前${careerPath.currentAge}岁，正在规划职业路径。当前讨论的阶段是：${stage.title}（${stage.ageRange}），推荐岗位：${stage.role}，推荐公司：${stage.companies.join('、')}。请给出详细、具体、可操作的建议。` },
+        { role: 'user', content: q },
+      ]);
+
+      const answer = response as string;
+      setAnswers(prev => ({ ...prev, [stageIndex]: { text: answer, loading: false } }));
+      setLogs(prev => [...prev, createLogEntry('ai_response', `AI 回答「${stage.title}」的提问`, {
+        response: answer.slice(0, 500) + '...',
+      })]);
+    } catch (err: any) {
+      setAnswers(prev => ({ ...prev, [stageIndex]: { text: `回答失败：${err.message}`, loading: false } }));
+    }
   };
 
-  const stage = getEducationStage();
+  // 自动加载
+  useEffect(() => {
+    if (profile && !careerPath && !loading) {
+      generateCareerPath();
+    }
+  }, []);
 
-  const stageConfig = {
-    early: { label: '早期阶段', color: 'blue', description: '探索期，重点在于实习和技能积累' },
-    mid: { label: '中期阶段', color: 'yellow', description: '成长期，重点在于提升专业能力' },
-    graduating: { label: '即将毕业', color: 'orange', description: '求职期，重点在于找到第一份工作' },
-    experienced: { label: '工作阶段', color: 'green', description: '发展期，重点在于晋升和转型' },
-    unknown: { label: '未知阶段', color: 'gray', description: '请完善个人信息' },
-  };
-
-  const currentStage = stageConfig[stage];
-
-  const targetCompanies = companies
-    .slice()
-    .sort((a, b) => b.stabilityScore - a.stabilityScore)
-    .slice(0, 3);
+  const stageColors = ['blue', 'cyan', 'teal', 'green', 'lime', 'yellow', 'orange', 'red'];
+  const stageIcons = [
+    <IconSchool size={14} />,
+    <IconBriefcase size={14} />,
+    <IconTrendingUp size={14} />,
+    <IconStar size={14} />,
+    <IconTarget size={14} />,
+    <IconBuilding size={14} />,
+    <IconUsers size={14} />,
+    <IconBrain size={14} />,
+  ];
 
   return (
     <Container size="lg" py="xl">
-      <Title order={2} mb="xs">
-        职业路径可视化
-      </Title>
-      <Text c="dimmed" mb="xl">
-        基于你的评估结果，规划职业发展路径
-      </Text>
+      <Stack gap="xl">
+        <Group justify="space-between">
+          <div>
+            <Title order={2}>
+              <Group gap="sm"><IconRoute size={32} color="blue" /><span>智能职业路径规划</span></Group>
+            </Title>
+            <Text c="dimmed" mt="xs">
+              基于你的年龄、专业、经历，AI 规划从现在到 45 岁的详细职业路径，帮你避开招聘陷阱，减少机会成本
+            </Text>
+          </div>
+          <Button
+            leftSection={<IconSparkles size={16} />}
+            loading={loading}
+            onClick={generateCareerPath}
+            gradient={{ from: 'blue', to: 'cyan' }}
+            variant="gradient"
+          >
+            {careerPath ? '重新生成' : '生成职业路径'}
+          </Button>
+        </Group>
 
-      <Stack gap="lg">
+        {error && <Alert color="red" title="错误">{error}</Alert>}
+
         {!profile && (
-          <Alert color="yellow" title="提示">
-            请先完善个人档案，获取更精准的职业建议
+          <Alert color="yellow" title="请先完善个人档案">
+            <Group>
+              <Text size="sm">需要你的年龄、专业、经历等信息才能生成精准的职业路径。</Text>
+              <Button size="xs" onClick={() => navigate('/self-intro')}>填写个人情况</Button>
+              <Button size="xs" variant="light" onClick={() => navigate('/resume')}>上传简历</Button>
+            </Group>
           </Alert>
         )}
 
-        <Card withBorder shadow="sm" radius="md" padding="lg">
-          <Group gap="md" mb="md">
-            <IconTarget size={32} color="blue" />
-            <div>
-              <Title order={4}>当前阶段</Title>
-              <Text size="sm" c="dimmed">
-                {currentStage.description}
-              </Text>
-            </div>
-            <Badge color={currentStage.color} size="lg" ml="auto">
-              {currentStage.label}
-            </Badge>
-          </Group>
-        </Card>
-
-        <Card withBorder shadow="sm" radius="md" padding="lg">
-          <Title order={4} mb="md">职业建议</Title>
-          {suggestions.length === 0 ? (
-            <Text c="dimmed" size="sm">
-              完成性格和兴趣测试后，将为你生成个性化职业建议
-            </Text>
-          ) : (
-            <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
-              {suggestions.map((item, index) => (
-                <Card key={index} withBorder p="md" radius="md">
-                  <Group gap="md">
-                    <div style={{ color: `var(--mantine-color-${item.color}-6)` }}>
-                      {item.icon}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <Text fw={500} mb="xs">
-                        {item.title}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {item.description}
-                      </Text>
-                    </div>
-                  </Group>
-                </Card>
-              ))}
-            </SimpleGrid>
-          )}
-        </Card>
-
-        <Card withBorder shadow="sm" radius="md" padding="lg">
-          <Title order={4} mb="md">发展路径</Title>
-          <Timeline active={2} bulletSize={24} lineWidth={2}>
-            <Timeline.Item bullet={<IconBriefcase size={12} />} title="基础能力建设">
-              <Text c="dimmed" size="sm">
-                掌握核心专业技能，完成学业要求
-              </Text>
-              <Text size="xs" mt={4}>阶段: 0-1年</Text>
-            </Timeline.Item>
-
-            <Timeline.Item bullet={<IconTrendingUp size={12} />} title="实践与成长">
-              <Text c="dimmed" size="sm">
-                通过实习和初级岗位积累实战经验
-              </Text>
-              <Text size="xs" mt={4}>阶段: 1-3年</Text>
-            </Timeline.Item>
-
-            <Timeline.Item bullet={<IconStar size={12} />} title="专业深化">
-              <Text c="dimmed" size="sm">
-                成为领域专家，建立个人品牌
-              </Text>
-              <Text size="xs" mt={4}>阶段: 3-5年</Text>
-            </Timeline.Item>
-
-            <Timeline.Item bullet={<IconTarget size={12} />} title="职业突破">
-              <Text c="dimmed" size="sm">
-                晋升管理岗或创业，实现职业目标
-              </Text>
-              <Text size="xs" mt={4}>阶段: 5年以上</Text>
-            </Timeline.Item>
-          </Timeline>
-        </Card>
-
-        {targetCompanies.length > 0 && (
-          <Card withBorder shadow="sm" radius="md" padding="lg">
-            <Title order={4} mb="md">目标公司</Title>
-            <Stack gap="sm">
-              {targetCompanies.map((company) => (
-                <Card key={company.id} withBorder p="md" radius="md">
-                  <Group justify="space-between">
-                    <div>
-                      <Text fw={500}>{company.name}</Text>
-                      <Text size="sm" c="dimmed">
-                        {company.industry} · {company.location.city}
-                      </Text>
-                    </div>
-                    <Badge color={company.stabilityScore >= 80 ? 'green' : 'yellow'} variant="light">
-                      稳定性 {company.stabilityScore}
-                    </Badge>
-                  </Group>
-                </Card>
-              ))}
+        {loading && (
+          <Card withBorder shadow="sm" radius="md" padding="xl">
+            <Stack gap="md" align="center">
+              <Loader size="lg" />
+              <Text fw={500}>AI 正在分析你的背景，规划职业路径...</Text>
+              <Text size="sm" c="dimmed">这可能需要 30-60 秒，请耐心等待</Text>
             </Stack>
           </Card>
+        )}
+
+        {/* 招聘骗局警告 */}
+        {careerPath && careerPath.scamWarnings.length > 0 && (
+          <Card withBorder shadow="sm" radius="md" padding="lg" style={{ borderColor: 'var(--mantine-color-red-4)' }}>
+            <Stack gap="md">
+              <Group gap="sm">
+                <ThemeIcon size={36} radius="md" color="red" variant="light">
+                  <IconAlertTriangle size={18} />
+                </ThemeIcon>
+                <div>
+                  <Text fw={600} c="red">⚠️ 招聘陷阱预警</Text>
+                  <Text size="sm" c="dimmed">基于你的专业和求职意向，以下是常见的"挂羊头卖狗肉"骗局</Text>
+                </div>
+              </Group>
+              <Stack gap="xs">
+                {careerPath.scamWarnings.map((warning, i) => (
+                  <Group key={i} gap="sm" align="flex-start">
+                    <IconX size={16} color="red" style={{ marginTop: 2, flexShrink: 0 }} />
+                    <Text size="sm">{warning}</Text>
+                  </Group>
+                ))}
+              </Stack>
+            </Stack>
+          </Card>
+        )}
+
+        {/* 总体建议 */}
+        {careerPath && careerPath.overallAdvice && (
+          <Card withBorder shadow="sm" radius="md" padding="lg" style={{ borderColor: 'var(--mantine-color-blue-4)' }}>
+            <Stack gap="md">
+              <Group gap="sm">
+                <ThemeIcon size={36} radius="md" color="blue" variant="light">
+                  <IconBrain size={18} />
+                </ThemeIcon>
+                <div>
+                  <Text fw={600}>💡 AI 职业顾问建议</Text>
+                  <Text size="sm" c="dimmed">结合你的年龄（{careerPath.currentAge}岁）、专业和市场现状</Text>
+                </div>
+              </Group>
+              <Text size="sm" style={{ lineHeight: 1.8 }}>{careerPath.overallAdvice}</Text>
+            </Stack>
+          </Card>
+        )}
+
+        {/* 职业路径时间线 */}
+        {careerPath && careerPath.stages.length > 0 && (
+          <Card withBorder shadow="sm" radius="md" padding="lg">
+            <Title order={4} mb="lg">
+              <Group gap="sm"><IconClock size={20} /><span>你的职业路径（{careerPath.currentAge}岁 → 45岁）</span></Group>
+            </Title>
+
+            <Timeline active={0} bulletSize={30} lineWidth={2}>
+              {careerPath.stages.map((stage, index) => {
+                const color = stageColors[index % stageColors.length];
+                const isCurrent = index === 0;
+                const answer = answers[index];
+
+                return (
+                  <Timeline.Item
+                    key={index}
+                    bullet={stageIcons[index % stageIcons.length]}
+                    title={
+                      <Group gap="sm">
+                        <Text fw={600}>{stage.title}</Text>
+                        <Badge size="sm" color={color} variant="light">{stage.ageRange}</Badge>
+                        {isCurrent && <Badge size="sm" color="green">当前阶段</Badge>}
+                      </Group>
+                    }
+                    color={color}
+                  >
+                    <Stack gap="md">
+                      {/* 岗位和薪资 */}
+                      <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="xs">
+                        <Group gap="xs">
+                          <IconBriefcase size={14} color="gray" />
+                          <div>
+                            <Text size="xs" c="dimmed">推荐岗位</Text>
+                            <Text size="sm" fw={500}>{stage.role}</Text>
+                          </div>
+                        </Group>
+                        <Group gap="xs">
+                          <IconCurrency size={14} color="gray" />
+                          <div>
+                            <Text size="xs" c="dimmed">薪资范围</Text>
+                            <Text size="sm" fw={500}>{stage.salary}</Text>
+                          </div>
+                        </Group>
+                        <Group gap="xs">
+                          <IconBuilding size={14} color="gray" />
+                          <div>
+                            <Text size="xs" c="dimmed">目标公司</Text>
+                            <Text size="sm" fw={500}>{stage.companies.join('、')}</Text>
+                          </div>
+                        </Group>
+                        <Group gap="xs">
+                          <IconTarget size={14} color="gray" />
+                          <div>
+                            <Text size="xs" c="dimmed">关键技能</Text>
+                            <Group gap={4}>{stage.skills.slice(0, 4).map((s, i) => <Badge key={i} size="xs" variant="light">{s}</Badge>)}</Group>
+                          </div>
+                        </Group>
+                      </SimpleGrid>
+
+                      {/* 详细描述 */}
+                      <Paper p="md" radius="md" style={{ background: 'var(--mantine-color-gray-0)' }}>
+                        <Text size="sm" style={{ lineHeight: 1.8 }}>{stage.description}</Text>
+                      </Paper>
+
+                      {/* 骗局提醒 */}
+                      {stage.warning && (
+                        <Alert color="orange" variant="light" icon={<IconAlertTriangle size={16} />}>
+                          <Text size="sm" fw={500}>⚠️ 这个阶段的陷阱：{stage.warning}</Text>
+                        </Alert>
+                      )}
+
+                      {/* 机会成本 */}
+                      {stage.opportunityCost && (
+                        <Alert color="yellow" variant="light" icon={<IconClock size={16} />}>
+                          <Text size="sm"><strong>⏰ 机会成本：</strong>{stage.opportunityCost}</Text>
+                        </Alert>
+                      )}
+
+                      {/* AI 所需技能 */}
+                      {stage.skills.length > 4 && (
+                        <Group gap={4}>
+                          <Text size="xs" c="dimmed">全部技能：</Text>
+                          {stage.skills.map((s, i) => <Badge key={i} size="xs" variant="outline">{s}</Badge>)}
+                        </Group>
+                      )}
+
+                      <Divider />
+
+                      {/* 用户提问区 */}
+                      <Paper p="md" radius="md" withBorder>
+                        <Stack gap="sm">
+                          <Group gap="sm">
+                            <IconRobot size={16} color="violet" />
+                            <Text size="sm" fw={500}>对「{stage.title}」有问题？直接问 AI</Text>
+                          </Group>
+                          <Group gap="sm">
+                            <Textarea
+                              placeholder={`例如：这个阶段应该考什么证书？${stage.role}的真实工作日常是什么？如何从上一阶段过渡到这个阶段？`}
+                              value={questions[index] || ''}
+                              onChange={(e) => setQuestions(prev => ({ ...prev, [index]: e.currentTarget.value }))}
+                              style={{ flex: 1 }}
+                              minRows={2}
+                              maxRows={4}
+                              size="sm"
+                            />
+                            <Button
+                              size="sm"
+                              leftSection={<IconSend size={14} />}
+                              onClick={() => askAboutStage(index)}
+                              loading={answer?.loading}
+                              disabled={!questions[index]?.trim()}
+                              style={{ alignSelf: 'flex-end' }}
+                            >
+                              提问
+                            </Button>
+                          </Group>
+                          {answer && !answer.loading && answer.text && (
+                            <Paper p="md" radius="md" style={{ background: 'var(--mantine-color-violet-0)' }}>
+                              <Text size="sm" style={{ lineHeight: 1.8, whiteSpace: 'pre-wrap' }}>{answer.text}</Text>
+                            </Paper>
+                          )}
+                        </Stack>
+                      </Paper>
+                    </Stack>
+                  </Timeline.Item>
+                );
+              })}
+            </Timeline>
+          </Card>
+        )}
+
+        {/* AI 活动日志 */}
+        <AIActivityLog logs={logs} maxHeight={300} />
+
+        {/* 快捷入口 */}
+        {careerPath && (
+          <Group justify="center" gap="md">
+            <Button variant="light" leftSection={<IconBriefcase size={16} />} onClick={() => navigate('/tracker')}>查看投递跟踪</Button>
+            <Button variant="light" leftSection={<IconFileText size={16} />} onClick={() => navigate('/resume-generator')}>生成优化简历</Button>
+            <Button variant="light" leftSection={<IconStar size={16} />} onClick={() => navigate('/interview')}>面试准备</Button>
+          </Group>
         )}
       </Stack>
     </Container>
   );
-};
+}
 
-export default CareerPathVisualization;
+function IconFileText(props: any) {
+  return <IconBriefcase {...props} />;
+}

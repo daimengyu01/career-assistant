@@ -445,4 +445,50 @@ ${params.resumeText}
       throw sanitizeAxiosError(error);
     }
   });
+
+  ipcMain.handle('ai:analyzeCompany', async (_event, companyName: string, jobDescription?: string) => {
+    try {
+      const provider = getActiveProvider();
+      const prompt = `请对以下公司进行全面分析评估：
+
+公司名称：${companyName}
+${jobDescription ? `相关职位描述：${jobDescription}` : ''}
+
+请返回纯JSON格式（不要markdown代码块）：
+{
+  "industry": "所属行业",
+  "size": "公司规模（如：1000-5000人）",
+  "strengths": ["公司优势1", "优势2", "优势3"],
+  "weaknesses": ["公司劣势/风险1", "劣势2"],
+  "culture_fit": 0-100的文化匹配度分数,
+  "growth_potential": 0-100的成长潜力分数,
+  "recommendations": ["给求职者的建议1", "建议2"]
+}
+
+要求：
+1. 基于该公司的真实公开信息分析
+2. 评估要客观公正，不要过度美化
+3. strengths和weaknesses各至少2条
+4. recommendations要具体可操作
+5. 只返回JSON`;
+
+      const response = await callChatCompletions(provider, [
+        { role: 'system', content: '你是企业分析专家，只返回JSON格式的分析结果。' },
+        { role: 'user', content: prompt },
+      ]);
+
+      let jsonStr = response.content.trim();
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBrace = jsonStr.indexOf('{');
+      const lastBrace = jsonStr.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        jsonStr = jsonStr.slice(firstBrace, lastBrace + 1);
+      }
+      return JSON.parse(jsonStr);
+    } catch (error) {
+      console.error('ai:analyzeCompany error:', error);
+      throw sanitizeAxiosError(error);
+    }
+  });
 }

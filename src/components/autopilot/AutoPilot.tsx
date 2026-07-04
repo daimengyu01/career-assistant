@@ -204,17 +204,19 @@ export default function AutoPilot() {
         ap.addLog({ stepId: 'company', type: 'ai_call', title: `分析企业: ${job.company}`, toolName: 'ai:analyzeCompany' });
         try {
           const analysis = await window.electronAPI.analyzeCompany(job.company, job.description);
+          const a = analysis as any;
           await useCompanyStore.getState().addCompany({
             id: `company-${Date.now()}-${companiesAnalyzed}`,
             name: job.company,
-            industry: (analysis as any).industry || '未知',
-            size: (analysis as any).size || '未知',
-            strengths: (analysis as any).strengths || [],
-            weaknesses: (analysis as any).weaknesses || [],
-            culture_fit: (analysis as any).culture_fit || 50,
-            growth_potential: (analysis as any).growth_potential || 50,
-            recommendations: (analysis as any).recommendations || [],
-            created_at: new Date().toISOString(),
+            industry: a.industry || '未知',
+            scale: 'large',
+            location: { city: job.location_city || '未知' },
+            stabilityScore: a.growth_potential || 50,
+            promotionClarity: a.culture_fit || 50,
+            tags: [...(a.strengths || []).slice(0, 3)],
+            description: `优势：${(a.strengths || []).join('、')}。劣势：${(a.weaknesses || []).join('、')}`,
+            source: 'ai_analysis',
+            createdAt: new Date().toISOString(),
           });
           companiesAnalyzed++;
           ap.addLog({ stepId: 'company', type: 'success', title: `${job.company} 分析完成` });

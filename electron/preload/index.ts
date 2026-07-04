@@ -55,6 +55,7 @@ export interface ElectronAPI {
   generateResume: (params: { resumeText: string; jobTitle: string; company: string; jobDescription: string; keywords: string[] }) => Promise<string>;
   generateSTARStories: (params: { resumeText: string; profile: unknown; jobTitle: string; company: string; count?: number }) => Promise<unknown[]>;
   generateInterviewQuestions: (params: { jobTitle: string; company: string; jobDescription: string; count?: number }) => Promise<unknown[]>;
+  analyzeCompany: (companyName: string, jobDescription?: string) => Promise<unknown>;
 
   // User
   getProfile: () => Promise<UserProfile | null>;
@@ -175,12 +176,14 @@ const electronAPI: ElectronAPI = {
   generateResume: (params) => ipcRenderer.invoke('ai:generateResume', params),
   generateSTARStories: (params) => ipcRenderer.invoke('ai:generateSTARStories', params),
   generateInterviewQuestions: (params) => ipcRenderer.invoke('ai:generateInterviewQuestions', params),
+  analyzeCompany: (companyName: string, jobDescription?: string) => ipcRenderer.invoke('ai:analyzeCompany', companyName, jobDescription),
 
   getProfile: () => ipcRenderer.invoke('user:getProfile'),
   saveProfile: (profile) => ipcRenderer.invoke('user:saveProfile', profile),
   getResume: () => ipcRenderer.invoke('user:getResume'),
   saveResume: (resume) => ipcRenderer.invoke('user:saveResume', resume),
   extractPdfText: (filePath) => ipcRenderer.invoke('user:extractPdfText', filePath),
+  extractPdfFromBuffer: (buffer) => ipcRenderer.invoke('user:extractPdfFromBuffer', buffer),
   deleteResume: (resumeId) => ipcRenderer.invoke('user:deleteResume', resumeId),
   getAllResumes: () => ipcRenderer.invoke('user:getAllResumes'),
 
