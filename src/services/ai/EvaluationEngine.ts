@@ -54,7 +54,7 @@ export class EvaluationEngine {
 
       // 如果启用个人评估融合，调整分数
       if (this.config.use_personal_assessment) {
-        return this融合个人评估(aiResult, profile, job);
+        return this.mergePersonalAssessment(aiResult, profile, job);
       }
 
       return aiResult;
@@ -67,7 +67,7 @@ export class EvaluationEngine {
   /**
    * 融合个人评估数据（MBTI、五大人格、霍兰德兴趣）
    */
-  private融合个人评估(
+  private mergePersonalAssessment(
     aiResult: EvaluationResult,
     profile: UserProfile,
     job: JobListing

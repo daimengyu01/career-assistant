@@ -227,58 +227,12 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
   
   loadFromBackend: async () => {
     try {
-      // 这里应该从后端加载数据
-      // 为了演示，使用模拟数据
-      const mockStories: InterviewStory[] = [
-        {
-          id: '1',
-          title: '解决生产环境性能问题',
-          competency: 'problem-solving',
-          situation: '线上系统出现严重性能问题，用户响应时间超过5秒',
-          task: '需要在2小时内定位并修复问题',
-          action: '通过监控工具定位到数据库查询瓶颈，优化了关键SQL语句',
-          result: '响应时间从5秒降低到200毫秒，用户满意度提升',
-          reflection: '学到了性能优化的重要性，以及如何快速定位问题',
-          tags: ['性能优化', '数据库', '紧急处理'],
-          use_count: 3,
-          last_used_at: new Date().toISOString(),
-          created_at: new Date().toISOString(),
-        },
-        {
-          id: '2',
-          title: '带领团队完成紧急项目',
-          competency: 'leadership',
-          situation: '公司接到一个重要客户的紧急项目，需要在2周内完成',
-          task: '作为技术负责人，带领5人团队完成项目',
-          action: '制定详细计划，合理分配任务，每日站会跟进进度',
-          result: '按时交付项目，客户满意度95%',
-          reflection: '学到了如何在压力下管理团队和项目',
-          tags: ['团队管理', '项目交付', '客户沟通'],
-          use_count: 2,
-          created_at: new Date().toISOString(),
-        },
-      ];
-      
-      const mockQuestions: InterviewQuestion[] = [
-        {
-          id: '1',
-          job_listing_id: 'job-1',
-          question_text: '请描述一次你解决复杂技术问题的经历',
-          question_type: 'behavioral',
-          suggested_story_id: '1',
-          created_at: new Date().toISOString(),
-        },
-        {
-          id: '2',
-          job_listing_id: 'job-1',
-          question_text: '你如何带领团队完成紧急项目？',
-          question_type: 'behavioral',
-          suggested_story_id: '2',
-          created_at: new Date().toISOString(),
-        },
-      ];
-      
-      set({ stories: mockStories, questions: mockQuestions });
+      const stories = await window.electronAPI.getInterviewStories();
+      const questions = await window.electronAPI.getInterviewQuestions();
+      set({
+        stories: (stories as InterviewStory[]) || [],
+        questions: (questions as InterviewQuestion[]) || [],
+      });
     } catch (error) {
       console.error('Failed to load interview data:', error);
     }

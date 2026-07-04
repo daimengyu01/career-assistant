@@ -189,41 +189,8 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
   
   loadFromBackend: async () => {
     try {
-      // 这里应该从后端加载评估数据
-      // 为了演示，使用模拟数据
-      const mockEvaluations: EvaluationResult[] = [
-        {
-          id: '1',
-          job_listing_id: 'job-1',
-          user_id: 'user-1',
-          overall_score: 4.2,
-          overall_letter: 'B',
-          dimensions: [
-            {
-              name: '技能匹配度',
-              score: 4.5,
-              weight: 0.20,
-              description: '技能匹配度高',
-              evidence: '简历中包含相关技能',
-            },
-            {
-              name: '职级适配度',
-              score: 4.0,
-              weight: 0.10,
-              description: '职级适配',
-              evidence: '经验与职位要求匹配',
-            },
-          ],
-          summary: '该职位与候选人匹配度较高，建议投递。',
-          strengths: ['技能匹配度高', '专业对口'],
-          weaknesses: ['缺乏相关工作经验'],
-          recommendations: ['加强项目经验积累', '准备技术面试'],
-          interview_prep: ['准备项目经验介绍', '复习相关技术知识'],
-          created_at: new Date().toISOString(),
-        },
-      ];
-      
-      set({ evaluations: mockEvaluations });
+      const data = await window.electronAPI.getEvaluations();
+      set({ evaluations: (data as EvaluationResult[]) || [] });
     } catch (error) {
       console.error('Failed to load evaluations:', error);
     }

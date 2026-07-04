@@ -31,6 +31,9 @@ import DataSourceManager from './components/settings/DataSourceManager';
 import DataBackup from './components/settings/DataBackup';
 import DisclaimerDialog from './components/common/DisclaimerDialog';
 import ApplicationTracker from './components/tracker/ApplicationTracker';
+import JobScanManager from './components/scan/JobScanManager';
+import ResumeGenerator from './components/resume/ResumeGenerator';
+import InterviewPrep from './components/interview/InterviewPrep';
 
 const navItems = [
   { label: '首页', icon: IconHome, link: '/' },
@@ -38,9 +41,12 @@ const navItems = [
   { label: '个人情况', icon: IconUser, link: '/self-intro' },
   { label: '简历上传', icon: IconFileText, link: '/resume' },
   { label: '职位获取', icon: IconBriefcase, link: '/jobs' },
+  { label: '职位扫描', icon: IconSearch, link: '/scan' },
   { label: '企业评估', icon: IconBuilding, link: '/companies' },
   { label: '智能推荐', icon: IconSparkles, link: '/recommendations' },
   { label: '投递跟踪', icon: IconListDetails, link: '/tracker' },
+  { label: '简历生成', icon: IconTemplate, link: '/resume-generator' },
+  { label: '面试准备', icon: IconTimeline, link: '/interview' },
   { label: 'AI 配置', icon: IconRobot, link: '/settings/api' },
   { label: '数据源管理', icon: IconDatabase, link: '/settings/datasource' },
   { label: '数据备份', icon: IconDownload, link: '/settings/backup' },
@@ -52,8 +58,12 @@ function HomePage() {
     { title: '个人情况', description: '填写身份、自我介绍，帮助推荐更精准', icon: IconUser, color: 'cyan', link: '/self-intro' },
     { title: '简历上传', description: '上传简历，解锁完整推荐功能', icon: IconFileText, color: 'teal', link: '/resume' },
     { title: '职位获取', description: '联网搜索、爬虫导入、手动添加职位', icon: IconBriefcase, color: 'indigo', link: '/jobs' },
+    { title: '职位扫描', description: '配置扫描源，自动发现新职位', icon: IconSearch, color: 'lime', link: '/scan' },
     { title: '企业评估', description: '公司稳定性、晋升路径、行业前景', icon: IconBuilding, color: 'green', link: '/companies' },
     { title: '智能推荐', description: '结合专业、性格、兴趣的个性化推荐', icon: IconSparkles, color: 'violet', link: '/recommendations' },
+    { title: '投递跟踪', description: '看板/列表/时间线多视图管理申请', icon: IconListDetails, color: 'pink', link: '/tracker' },
+    { title: '简历生成', description: '基于JD关键词注入的简历优化', icon: IconTemplate, color: 'red', link: '/resume-generator' },
+    { title: '面试准备', description: 'STAR故事库、AI生成面试题', icon: IconTimeline, color: 'grape', link: '/interview' },
     { title: 'AI 配置', description: 'API Key、服务商、模型管理', icon: IconRobot, color: 'orange', link: '/settings/api' },
     { title: '数据备份', description: '导入导出数据，防止丢失', icon: IconDownload, color: 'gray', link: '/settings/backup' },
   ];
@@ -164,7 +174,10 @@ export default function App() {
           <Route path="/companies/:id" element={<CompanyDetail />} />
           <Route path="/companies/:id/edit" element={<CompanyForm />} />
           <Route path="/recommendations" element={<RecommendationList />} />
+          <Route path="/scan" element={<JobScanManager />} />
           <Route path="/tracker" element={<ApplicationTracker />} />
+          <Route path="/resume-generator" element={<ResumeGenerator />} />
+          <Route path="/interview" element={<InterviewPrep />} />
           <Route path="/settings" element={<Navigate to="/settings/api" replace />} />
           <Route path="/settings/api" element={<ApiKeySettings />} />
           <Route path="/settings/datasource" element={<DataSourceManager />} />

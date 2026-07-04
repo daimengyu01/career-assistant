@@ -221,24 +221,14 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
   
   loadFromBackend: async () => {
     try {
-      // 这里应该从后端加载数据
-      // 为了演示，使用模拟数据
-      const mockConfigs: ScanConfig[] = [
-        {
-          id: '1',
-          portal_name: 'Greenhouse',
-          portal_type: 'greenhouse',
-          url_pattern: 'https://boards.greenhouse.io/company',
-          keywords: ['工程师', '开发'],
-          is_active: true,
-          scan_interval_hours: 24,
-          created_at: new Date().toISOString(),
-        },
-      ];
-      
-      set({ scanConfigs: mockConfigs });
+      const configs = await window.electronAPI.getScanConfigs();
+      const jobs = await window.electronAPI.getScannedJobs();
+      set({
+        scanConfigs: (configs as ScanConfig[]) || [],
+        jobListings: (jobs as JobListing[]) || [],
+      });
     } catch (error) {
-      console.error('Failed to load scan configs:', error);
+      console.error('Failed to load scan data:', error);
     }
   },
   

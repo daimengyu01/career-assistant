@@ -196,41 +196,8 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   
   loadFromBackend: async () => {
     try {
-      // 这里应该从后端加载数据
-      // 为了演示，使用模拟数据
-      const mockApplications: ApplicationRecord[] = [
-        {
-          id: '1',
-          job_listing_id: 'job-1',
-          job_title: '前端开发工程师',
-          company: '示例公司',
-          status: JobStatus.APPLIED,
-          status_history: [
-            {
-              status: JobStatus.DISCOVERED,
-              timestamp: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-              notes: '发现职位',
-            },
-            {
-              status: JobStatus.EVALUATED,
-              timestamp: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
-              notes: '完成评估',
-            },
-            {
-              status: JobStatus.APPLIED,
-              timestamp: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-              notes: '已投递简历',
-            },
-          ],
-          notes: '对这个职位很感兴趣',
-          contact_person: 'HR张经理',
-          contact_email: 'hr@example.com',
-          created_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-          updated_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-        },
-      ];
-      
-      set({ applications: mockApplications });
+      const data = await window.electronAPI.getTrackers();
+      set({ applications: (data as ApplicationRecord[]) || [] });
     } catch (error) {
       console.error('Failed to load applications:', error);
     }

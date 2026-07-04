@@ -227,54 +227,14 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
   
   loadFromBackend: async () => {
     try {
-      // 这里应该从后端加载数据
-      // 为了演示，使用模拟数据
-      const mockTemplates: ResumeTemplate[] = [
-        {
-          id: '1',
-          name: '经典模板',
-          description: '简洁专业的经典简历模板',
-          html_template: `
-            <div class="resume">
-              <h1>{{name}}</h1>
-              <div class="content">{{content}}</div>
-              <div class="keywords">关键词: {{keywords}}</div>
-            </div>
-          `,
-          css_styles: `
-            .resume { font-family: Arial, sans-serif; }
-            h1 { color: #333; }
-            .content { margin: 20px 0; }
-            .keywords { color: #666; font-size: 12px; }
-          `,
-          is_default: true,
-          created_at: new Date().toISOString(),
-        },
-        {
-          id: '2',
-          name: '现代模板',
-          description: '时尚现代的简历模板',
-          html_template: `
-            <div class="resume modern">
-              <header>{{name}}</header>
-              <main>{{content}}</main>
-              <footer>关键词: {{keywords}}</footer>
-            </div>
-          `,
-          css_styles: `
-            .resume.modern { background: #f5f5f5; }
-            header { background: #007bff; color: white; padding: 20px; }
-            main { padding: 20px; }
-            footer { background: #333; color: white; padding: 10px; }
-          `,
-          is_default: false,
-          created_at: new Date().toISOString(),
-        },
-      ];
-      
-      set({ templates: mockTemplates });
+      const templates = await window.electronAPI.getResumeTemplates();
+      const resumes = await window.electronAPI.getGeneratedResumes();
+      set({
+        templates: (templates as ResumeTemplate[]) || [],
+        generatedResumes: (resumes as GeneratedResume[]) || [],
+      });
     } catch (error) {
-      console.error('Failed to load resume templates:', error);
+      console.error('Failed to load resume data:', error);
     }
   },
   

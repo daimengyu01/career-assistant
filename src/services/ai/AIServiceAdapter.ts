@@ -471,27 +471,16 @@ ${cv}
   }
 
   private async callAPI(prompt: string): Promise<string> {
-    // 这里应该调用实际的OpenAI API
-    // 为了演示，返回一个模拟响应
-    console.log('Calling OpenAI API with prompt:', prompt.substring(0, 100) + '...');
-    
-    // 模拟API调用延迟
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    // 返回模拟响应
-    return JSON.stringify({
-      overall_score: 4.2,
-      overall_letter: 'B',
-      dimensions: [
-        { name: '技能匹配度', score: 4.5, weight: 0.20, description: '技能匹配度高', evidence: '简历中包含相关技能' },
-        { name: '职级适配度', score: 4.0, weight: 0.10, description: '职级适配', evidence: '经验与职位要求匹配' },
-      ],
-      summary: '该职位与候选人匹配度较高，建议投递。',
-      strengths: ['技能匹配度高', '专业对口'],
-      weaknesses: ['缺乏相关工作经验'],
-      recommendations: ['加强项目经验积累', '准备技术面试'],
-      interview_prep: ['准备项目经验介绍', '复习相关技术知识'],
-    });
+    try {
+      const messages = [
+        { role: 'user' as const, content: prompt }
+      ];
+      const response = await window.electronAPI.chatWithAI(messages);
+      return response;
+    } catch (error) {
+      console.error('AI API call failed:', error);
+      throw error;
+    }
   }
 }
 
