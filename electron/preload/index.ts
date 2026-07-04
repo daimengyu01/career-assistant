@@ -62,6 +62,8 @@ export interface ElectronAPI {
   getResume: () => Promise<unknown>;
   saveResume: (resume: unknown) => Promise<void>;
   extractPdfText: (filePath: string) => Promise<{ success: boolean; text: string; pageCount: number }>;
+  deleteResume: (resumeId: string) => Promise<{ success: boolean }>;
+  getAllResumes: () => Promise<unknown[]>;
 
   // Evaluation
   saveEvaluation: (data: unknown) => Promise<{ id: string }>;
@@ -178,6 +180,8 @@ const electronAPI: ElectronAPI = {
   getResume: () => ipcRenderer.invoke('user:getResume'),
   saveResume: (resume) => ipcRenderer.invoke('user:saveResume', resume),
   extractPdfText: (filePath) => ipcRenderer.invoke('user:extractPdfText', filePath),
+  deleteResume: (resumeId) => ipcRenderer.invoke('user:deleteResume', resumeId),
+  getAllResumes: () => ipcRenderer.invoke('user:getAllResumes'),
 
   // Evaluation
   saveEvaluation: (data) => ipcRenderer.invoke('evaluation:save', data),

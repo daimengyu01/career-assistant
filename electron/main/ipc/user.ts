@@ -4,10 +4,15 @@ import { persist, queryOne, executeRun } from '../db/index';
 import path from 'path';
 
 // 动态 import pdfjs-dist（避免构建时顶层 await 问题）
-let pdfjsLib: typeof import('pdfjs-dist/legacy/build/pdf.mjs') | null = null;
+let pdfjsLib: any = null;
 async function getPdfjsLib() {
   if (!pdfjsLib) {
-    pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    try {
+      pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    } catch {
+      // fallback: 尝试主入口
+      pdfjsLib = await import('pdfjs-dist');
+    }
   }
   return pdfjsLib;
 }
@@ -154,19 +159,14 @@ export function registerUserHandlers() {
     try {
       if (!filePath) throw new Error('未提供文件路径');
 
-      // 路径穿越防护：禁止读取 Windows 系统目录，且必须为 .pdf 扩展名
       const resolved = path.resolve(filePath);
-      if (process.platform === 'win32' && /[\\/]Windows[\\/](System32|config|drivers)/i.test(resolved)) {
-        return { success: false, text: '不允许读取系统目录文件', pageCount: 0 };
-      }
       if (!/\.pdf$/i.test(resolved)) {
         return { success: false, text: '仅支持 PDF 文件', pageCount: 0 };
       }
 
-      const fs = await import('fs');
+      const fs = require('fs');
       if (!fs.existsSync(filePath)) throw new Error(`文件不存在: ${filePath}`);
 
-      // 文件大小限制：超过 20MB 拒绝
       const stat = fs.statSync(filePath);
       if (stat.size > 20 * 1024 * 1024) {
         return { success: false, text: 'PDF 文件过大（超过 20MB）', pageCount: 0 };
@@ -179,12 +179,44 @@ export function registerUserHandlers() {
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i);
         const content = await page.getTextContent();
-        text += content.items.map((item: { str?: string }) => item.str || '').join(' ') + '\n';
+        text += content.items.map((item: any) => item.str || '').join(' ') + '\n';
       }
-      return { success: true, text: text.trim(), pageCount: doc.numPages };
+      const result = text.trim();
+      if (!result) {
+        return { success: false, text: 'PDF 内容为空或为扫描件（无文字层），请手动粘贴简历内容', pageCount: doc.numPages };
+      }
+      return { success: true, text: result, pageCount: doc.numPages };
     } catch (error) {
       console.error('user:extractPdfText error:', error);
+      const msg = (error as Error).message || '未知错误';
+      return { success: false, text: `PDF 解析失败：${msg}，请手动粘贴简历内容`, pageCount: 0 };
+    }
+  });
+
+  // 删除简历
+  ipcMain.handle('user:deleteResume', async (_event, resumeId: string) => {
+    try {
+      executeRun('DELETE FROM resumes WHERE id = ?', [resumeId]);
+      persist();
+      return { success: true };
+    } catch (error) {
+      console.error('user:deleteResume error:', error);
       throw error;
+    }
+  });
+
+  // 获取所有简历列表
+  ipcMain.handle('user:getAllResumes', async (_event, userId: string = 'default') => {
+    try {
+      const { queryAll } = require('../db/index');
+      const rows = queryAll(
+        'SELECT * FROM resumes WHERE user_id = ? ORDER BY created_at DESC',
+        [userId]
+      );
+      return rows.map((row: any) => normalizeResume(row));
+    } catch (error) {
+      console.error('user:getAllResumes error:', error);
+      return [];
     }
   });
 }

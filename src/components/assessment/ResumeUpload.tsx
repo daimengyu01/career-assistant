@@ -1,149 +1,175 @@
-import React, { useState, useEffect } from 'react';
-import { Container, Title, Text, Button, Group, Stack, Card, Alert, FileInput, Textarea, Badge, SimpleGrid, Loader, ThemeIcon, Divider } from '@mantine/core';
+import { useState, useEffect } from 'react';
+import {
+  Container, Title, Text, Button, Group, Stack, Card, Alert,
+  FileInput, Textarea, Badge, SimpleGrid, Loader, ThemeIcon,
+  Divider, ActionIcon, Tooltip,
+} from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
-import { IconArrowLeft, IconArrowRight, IconUpload, IconFileText, IconCheck, IconSparkles, IconUser, IconBriefcase, IconStar, IconTarget } from '@tabler/icons-react';
+import {
+  IconArrowLeft, IconArrowRight, IconUpload, IconFileText,
+  IconCheck, IconSparkles, IconTrash, IconRefresh,
+} from '@tabler/icons-react';
 import { useUserStore } from '../../stores/useUserStore';
 
-interface ParsedProfile {
-  name?: string;
-  age?: number;
-  major?: string;
-  education?: string;
-  graduationYear?: number;
-  skills?: string[];
-  experience?: string;
-  projects?: string;
-  interests?: string[];
-  careerGoals?: string;
-  selfIntro?: string;
-  identity?: string;
-}
-
-const ResumeUpload: React.FC = () => {
+export default function ResumeUpload() {
   const navigate = useNavigate();
   const profile = useUserStore((s) => s.profile);
   const updateProfile = useUserStore((s) => s.updateProfile);
+
   const [file, setFile] = useState<File | null>(null);
   const [resumeText, setResumeText] = useState('');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // AI 解析状态
   const [parsing, setParsing] = useState(false);
-  const [parsed, setParsed] = useState<ParsedProfile | null>(null);
+  const [parsed, setParsed] = useState<any>(null);
   const [parseError, setParseError] = useState<string | null>(null);
 
+  // 已保存的简历列表
+  const [savedResumes, setSavedResumes] = useState<any[]>([]);
+
+  // 初始化：加载已有简历
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      if (window.electronAPI?.getResume) {
-        const resume = await window.electronAPI.getResume();
-        if (!mounted) return;
-        if (resume) {
-          const r = resume as { parsedText?: string; filename?: string };
-          if (r.parsedText) setResumeText(r.parsedText);
-          if (r.filename) setFile(new File([], r.filename));
-        }
-      }
-    };
-    load();
-    return () => { mounted = false; };
+    loadExistingResume();
   }, []);
 
-  // PDF提取后自动调用AI解析
-  const handleFileChange = async (file: File | null) => {
-    setFile(file);
-    setExtractError(null);
-    setParseError(null);
-    setParsed(null);
-    if (!file) return;
-
-    let text = '';
-
-    // PDF 文件通过主进程提取文本
-    if (file.name.toLowerCase().endsWith('.pdf')) {
-      try {
-        const filePath = (file as File & { path?: string }).path;
-        if (filePath && window.electronAPI?.extractPdfText) {
-          const result = await window.electronAPI.extractPdfText(filePath);
-          if (result.success) {
-            text = result.text;
-            setResumeText(text);
-          } else {
-            setExtractError('无法提取 PDF 文本，请手动粘贴简历内容');
-            return;
-          }
-        } else {
-          setExtractError('无法提取 PDF 文本，请手动粘贴简历内容');
-          return;
-        }
-      } catch (err) {
-        setExtractError('PDF 提取失败：' + (err as Error).message + '，请手动粘贴');
-        return;
+  const loadExistingResume = async () => {
+    try {
+      // 加载用户资料中的简历文本
+      if (profile?.resumeText) {
+        setResumeText(profile.resumeText);
       }
-    } else {
-      // txt/md 文件用 FileReader 读
-      text = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.readAsText(file);
-      });
-      setResumeText(text);
-    }
-
-    // 自动调用AI解析
-    if (text.trim()) {
-      await parseWithAI(text);
+      // 加载已保存的简历文件列表
+      if (window.electronAPI?.getAllResumes) {
+        const resumes = await window.electronAPI.getAllResumes();
+        setSavedResumes(Array.isArray(resumes) ? resumes : []);
+      }
+    } catch (err) {
+      console.error('加载简历失败:', err);
     }
   };
 
-  const parseWithAI = async (text: string) => {
+  // 处理文件上传
+  const handleFileChange = async (f: File | null) => {
+    setFile(f);
+    setExtractError(null);
+    setParseError(null);
+    setParsed(null);
+    if (!f) return;
+
+    let text = '';
+
+    if (f.name.toLowerCase().endsWith('.pdf')) {
+      // PDF：通过主进程提取文本
+      const filePath = (f as any).path;
+      if (!filePath || !window.electronAPI?.extractPdfText) {
+        setExtractError('无法获取文件路径，请手动粘贴简历内容');
+        return;
+      }
+      try {
+        const result = await window.electronAPI.extractPdfText(filePath);
+        if (result.success) {
+          text = result.text;
+          setResumeText(text);
+        } else {
+          setExtractError(result.text || 'PDF 提取失败，请手动粘贴');
+          return;
+        }
+      } catch (err: any) {
+        setExtractError(`PDF 解析出错：${err.message || err}，请手动粘贴`);
+        return;
+      }
+    } else {
+      // txt/md：直接读取
+      text = await f.text();
+      setResumeText(text);
+    }
+
+    // 有内容就自动调用 AI 解析
+    if (text.trim()) {
+      await doAIParse(text);
+    }
+  };
+
+  // AI 解析简历
+  const doAIParse = async (text: string) => {
+    if (!window.electronAPI?.parseResume) {
+      setParseError('AI 解析功能不可用，请检查 AI 配置');
+      return;
+    }
     setParsing(true);
     setParseError(null);
     setParsed(null);
     try {
       const result = await window.electronAPI.parseResume(text);
-      const data = result as ParsedProfile;
-      setParsed(data);
-
+      setParsed(result);
       // 自动填充用户资料
+      const data = result as any;
       await updateProfile({
         name: data.name || profile?.name,
         major: data.major || profile?.major,
         age: data.age || profile?.age,
-        education: data.education,
-        graduationYear: data.graduationYear,
-        careerGoals: data.careerGoals,
+        education: data.education || profile?.education,
+        graduationYear: data.graduationYear || profile?.graduationYear,
+        careerGoals: data.careerGoals || profile?.careerGoals,
         selfIntro: data.selfIntro || profile?.selfIntro,
         interests: data.interests || profile?.interests,
         resumeText: text,
-      });
-    } catch (err) {
-      setParseError('AI 解析失败：' + (err as Error).message + '，你可以手动编辑简历内容后重试');
+      } as any);
+    } catch (err: any) {
+      setParseError(`AI 解析失败：${err.message || err}`);
     } finally {
       setParsing(false);
     }
   };
 
+  // 保存简历
   const handleSave = async () => {
+    if (!resumeText.trim()) return;
     setSaving(true);
-    setSaveError(null);
-    setSaved(false);
     try {
       if (window.electronAPI?.saveResume) {
         await window.electronAPI.saveResume({
-          fileName: file?.name,
-          filePath: file?.name,
+          fileName: file?.name || '手动输入',
           extractedText: resumeText,
         });
       }
-      await updateProfile({ resumeText });
+      await updateProfile({ resumeText } as any);
       setSaved(true);
-    } catch (err) {
-      setSaveError('保存简历失败：' + (err as Error).message);
+      await loadExistingResume();
+    } catch (err: any) {
+      setExtractError(`保存失败：${err.message}`);
     } finally {
       setSaving(false);
     }
+  };
+
+  // 删除简历
+  const handleDeleteResume = async (id: string) => {
+    try {
+      if (window.electronAPI?.deleteResume) {
+        await window.electronAPI.deleteResume(id);
+      }
+      setSavedResumes((prev) => prev.filter((r: any) => r.id !== id));
+      // 如果删的是当前显示的，清空
+      setResumeText('');
+      setParsed(null);
+      await updateProfile({ resumeText: '' } as any);
+    } catch (err) {
+      console.error('删除简历失败:', err);
+    }
+  };
+
+  // 清空当前简历
+  const handleClear = () => {
+    setFile(null);
+    setResumeText('');
+    setParsed(null);
+    setParseError(null);
+    setExtractError(null);
+    setSaved(false);
   };
 
   return (
@@ -152,25 +178,57 @@ const ResumeUpload: React.FC = () => {
         <Group justify="space-between">
           <div>
             <Title order={2}>📄 简历上传</Title>
-            <Text c="dimmed" size="sm">上传简历后，AI 会自动解析并填充你的个人信息，无需手动填写。</Text>
+            <Text c="dimmed" size="sm">
+              上传简历后 AI 自动解析并填充个人信息，无需手动填写。
+            </Text>
           </div>
           <Button variant="default" leftSection={<IconArrowLeft size={16} />} onClick={() => navigate(-1)}>
             返回
           </Button>
         </Group>
 
+        {/* 已保存的简历 */}
+        {savedResumes.length > 0 && (
+          <Card withBorder shadow="sm" radius="md" padding="lg">
+            <Stack gap="sm">
+              <Text fw={600}>已保存的简历</Text>
+              {savedResumes.map((r: any) => (
+                <Group key={r.id} justify="space-between" p="xs" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 8 }}>
+                  <Group gap="sm">
+                    <IconFileText size={20} />
+                    <div>
+                      <Text size="sm" fw={500}>{r.filename || '未命名简历'}</Text>
+                      <Text size="xs" c="dimmed">{r.created_at ? new Date(r.created_at).toLocaleString('zh-CN') : ''}</Text>
+                    </div>
+                  </Group>
+                  <Tooltip label="删除此简历">
+                    <ActionIcon color="red" variant="light" onClick={() => handleDeleteResume(r.id)}>
+                      <IconTrash size={16} />
+                    </ActionIcon>
+                  </Tooltip>
+                </Group>
+              ))}
+            </Stack>
+          </Card>
+        )}
+
+        {/* 上传区域 */}
         <Card withBorder shadow="sm" radius="md" padding="lg">
           <Stack gap="sm">
             <Group gap="sm">
               <Text fw={600}>上传简历文件</Text>
               <Badge color="blue" variant="light">AI 自动解析</Badge>
             </Group>
-            <Text size="sm" c="dimmed">支持 txt / markdown / PDF 简历。上传后 AI 会自动提取技能、经历、兴趣等信息并填充到个人资料中。</Text>
+            <Text size="sm" c="dimmed">
+              支持 PDF / txt / markdown。上传后 AI 自动提取姓名、专业、技能、经历等并填充到个人资料。
+            </Text>
             <FileInput
               placeholder="点击选择简历文件"
               leftSection={<IconUpload size={16} />}
               accept=".txt,.md,.pdf"
+              value={file}
               onChange={handleFileChange}
+              clearable
             />
             {file && (
               <Alert icon={<IconFileText size={16} />} color="blue" variant="light">
@@ -178,23 +236,23 @@ const ResumeUpload: React.FC = () => {
               </Alert>
             )}
             {extractError && (
-              <Alert color="red" variant="light" title="提取失败">{extractError}</Alert>
+              <Alert color="red" variant="light" title="提示">{extractError}</Alert>
             )}
           </Stack>
         </Card>
 
-        {/* AI解析中 */}
+        {/* AI 解析中 */}
         {parsing && (
           <Card withBorder shadow="sm" radius="md" padding="lg">
             <Group gap="sm">
               <Loader size="sm" />
-              <Text fw={500}>AI 正在分析你的简历...</Text>
+              <Text fw={500}>AI 正在分析简历...</Text>
             </Group>
             <Text size="sm" c="dimmed" mt="xs">正在提取姓名、专业、技能、经历、兴趣等信息</Text>
           </Card>
         )}
 
-        {/* AI解析结果 */}
+        {/* AI 解析结果 */}
         {parsed && !parsing && (
           <Card withBorder shadow="sm" radius="md" padding="lg">
             <Stack gap="sm">
@@ -202,28 +260,34 @@ const ResumeUpload: React.FC = () => {
                 <ThemeIcon size={32} radius="md" color="green" variant="light">
                   <IconSparkles size={16} />
                 </ThemeIcon>
-                <Text fw={600}>AI 已自动提取以下信息</Text>
+                <Text fw={600}>AI 已自动提取并填充以下信息</Text>
               </Group>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
                 {parsed.name && <Text size="sm"><strong>姓名：</strong>{parsed.name}</Text>}
                 {parsed.major && <Text size="sm"><strong>专业：</strong>{parsed.major}</Text>}
                 {parsed.education && <Text size="sm"><strong>学历：</strong>{parsed.education}</Text>}
                 {parsed.graduationYear && <Text size="sm"><strong>毕业年份：</strong>{parsed.graduationYear}</Text>}
-                {parsed.identity && <Text size="sm"><strong>身份：</strong>{parsed.identity === 'student' ? '在校学生' : parsed.identity === 'fresh_grad' ? '应届毕业生' : parsed.identity === 'experienced' ? '有工作经验' : parsed.identity}</Text>}
+                {parsed.identity && (
+                  <Text size="sm"><strong>身份：</strong>{
+                    parsed.identity === 'student' ? '在校学生' :
+                    parsed.identity === 'fresh_grad' ? '应届毕业生' :
+                    parsed.identity === 'experienced' ? '有工作经验' : parsed.identity
+                  }</Text>
+                )}
               </SimpleGrid>
-              {parsed.skills && parsed.skills.length > 0 && (
+              {parsed.skills?.length > 0 && (
                 <div>
                   <Text size="sm" fw={500} mb={4}>技能：</Text>
                   <Group gap={4}>
-                    {parsed.skills.map((s, i) => <Badge key={i} size="sm" variant="light">{s}</Badge>)}
+                    {parsed.skills.map((s: string, i: number) => <Badge key={i} size="sm" variant="light">{s}</Badge>)}
                   </Group>
                 </div>
               )}
-              {parsed.interests && parsed.interests.length > 0 && (
+              {parsed.interests?.length > 0 && (
                 <div>
                   <Text size="sm" fw={500} mb={4}>兴趣方向：</Text>
                   <Group gap={4}>
-                    {parsed.interests.map((s, i) => <Badge key={i} size="sm" color="blue" variant="light">{s}</Badge>)}
+                    {parsed.interests.map((s: string, i: number) => <Badge key={i} size="sm" color="blue" variant="light">{s}</Badge>)}
                   </Group>
                 </div>
               )}
@@ -234,7 +298,7 @@ const ResumeUpload: React.FC = () => {
                 </div>
               )}
               <Alert color="green" variant="light" icon={<IconCheck size={16} />}>
-                以上信息已自动填充到你的个人资料中，你可以去"个人情况"页面查看和修改。
+                以上信息已自动填充到个人资料中，可去"个人情况"页面查看修改。
               </Alert>
             </Stack>
           </Card>
@@ -244,10 +308,35 @@ const ResumeUpload: React.FC = () => {
           <Alert color="yellow" variant="light" title="AI 解析失败">{parseError}</Alert>
         )}
 
+        {/* 简历内容编辑 */}
         <Card withBorder shadow="sm" radius="md" padding="lg">
           <Stack gap="sm">
-            <Text fw={600}>简历内容</Text>
-            <Text size="sm" c="dimmed">上传后会自动填充，你也可以手动粘贴或编辑。</Text>
+            <Group justify="space-between">
+              <Text fw={600}>简历内容</Text>
+              {resumeText && (
+                <Group gap="xs">
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    leftSection={<IconSparkles size={14} />}
+                    loading={parsing}
+                    onClick={() => doAIParse(resumeText)}
+                  >
+                    AI 重新解析
+                  </Button>
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    color="red"
+                    leftSection={<IconTrash size={14} />}
+                    onClick={handleClear}
+                  >
+                    清空
+                  </Button>
+                </Group>
+              )}
+            </Group>
+            <Text size="sm" c="dimmed">上传后自动填充，也可手动粘贴或编辑。</Text>
             <Textarea
               placeholder="粘贴你的简历内容..."
               value={resumeText}
@@ -255,33 +344,37 @@ const ResumeUpload: React.FC = () => {
               minRows={8}
               maxRows={20}
             />
-            <Group justify="space-between">
+            <Group justify="flex-end">
               <Button
-                variant="light"
-                leftSection={<IconSparkles size={16} />}
-                loading={parsing}
+                onClick={handleSave}
+                leftSection={<IconCheck size={16} />}
+                loading={saving}
                 disabled={!resumeText.trim()}
-                onClick={() => parseWithAI(resumeText)}
               >
-                AI 重新解析
-              </Button>
-              <Button onClick={handleSave} leftSection={<IconCheck size={16} />} loading={saving} disabled={saving}>
                 保存简历
               </Button>
             </Group>
-            {saveError && <Alert color="red" variant="light" title="保存失败">{saveError}</Alert>}
-            {saved && <Alert color="green" variant="light">简历已保存！</Alert>}
+            {saved && (
+              <Alert color="green" variant="light" icon={<IconCheck size={16} />}>
+                简历已保存！
+              </Alert>
+            )}
           </Stack>
         </Card>
 
+        <Divider />
+
         <Group justify="flex-end">
-          <Button onClick={() => navigate('/autopilot')} rightSection={<IconArrowRight size={16} />} gradient={{ from: 'blue', to: 'cyan' }} variant="gradient">
+          <Button
+            onClick={() => navigate('/autopilot')}
+            rightSection={<IconArrowRight size={16} />}
+            gradient={{ from: 'blue', to: 'cyan' }}
+            variant="gradient"
+          >
             进入 AI 全自动流程
           </Button>
         </Group>
       </Stack>
     </Container>
   );
-};
-
-export default ResumeUpload;
+}
