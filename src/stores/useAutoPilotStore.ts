@@ -1,18 +1,18 @@
 import { create } from 'zustand';
 
-export type StepId = 'parse' | 'search' | 'evaluate' | 'track' | 'resume' | 'interview';
+export type StepId = 'parse' | 'search' | 'evaluate' | 'company' | 'track' | 'resume' | 'interview';
 export type StepStatus = 'idle' | 'running' | 'done' | 'error';
 
 export interface LogEntry {
   id: string;
-  time: string;         // HH:mm:ss
+  time: string;
   stepId: StepId;
   type: 'info' | 'ai_call' | 'ai_response' | 'tool_call' | 'success' | 'warning' | 'error';
   title: string;
-  detail?: string;      // 展开后看到的详细内容
-  prompt?: string;      // 发给AI的prompt
-  response?: string;    // AI返回的内容
-  toolName?: string;    // 调用的API/工具名
+  detail?: string;
+  prompt?: string;
+  response?: string;
+  toolName?: string;
 }
 
 export interface StepDef {
@@ -27,13 +27,13 @@ interface Summary {
   jobsFound: number;
   jobsEvaluated: number;
   topJobs: number;
+  companiesAnalyzed: number;
   tracksCreated: number;
   resumesGenerated: number;
   storiesGenerated: number;
 }
 
 interface AutoPilotState {
-  // 流程状态
   running: boolean;
   currentStep: number;
   steps: StepDef[];
@@ -41,7 +41,6 @@ interface AutoPilotState {
   summary: Summary | null;
   abortRequested: boolean;
 
-  // Actions
   startPipeline: () => void;
   stopPipeline: () => void;
   setCurrentStep: (idx: number) => void;
@@ -53,8 +52,9 @@ interface AutoPilotState {
 
 const INITIAL_STEPS: StepDef[] = [
   { id: 'parse', label: 'AI 分析简历', description: '从简历中提取技能、经历、兴趣等结构化信息', status: 'idle' },
-  { id: 'search', label: '智能搜索岗位', description: '根据你的资料自动生成搜索词，搜索匹配岗位', status: 'idle' },
+  { id: 'search', label: '智能搜索岗位', description: '根据你的资料生成搜索词，搜索匹配岗位（最多50个）', status: 'idle' },
   { id: 'evaluate', label: 'AI 评估匹配度', description: '对搜索到的岗位进行10维度智能评估', status: 'idle' },
+  { id: 'company', label: '企业评估分析', description: '对推荐岗位的公司进行深度评估', status: 'idle' },
   { id: 'track', label: '自动创建跟踪', description: '为高分岗位自动创建投递跟踪记录', status: 'idle' },
   { id: 'resume', label: '生成优化简历', description: '为TOP岗位生成针对性优化简历', status: 'idle' },
   { id: 'interview', label: '生成面试准备', description: '为TOP岗位生成STAR故事和面试题', status: 'idle' },

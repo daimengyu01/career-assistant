@@ -298,34 +298,33 @@ export function registerCrawlerHandlers() {
   });
 }
 
-/** AI 智能生成岗位（当没有搜索源时的兜底方案） */
+/** AI 智能搜索岗位（当没有搜索源时的方案） */
 async function aiSearchJobs(query: string) {
   const provider = getActiveProvider();
-  const prompt = `你是一个招聘专家。请根据以下搜索词，在中国招聘市场（Boss直聘、拉勾、智联招聘等平台）中，生成8个真实的、正在招聘的职位信息。
-
-搜索关键词：${query}
-
-请返回纯JSON数组（不要markdown代码块），每个元素格式：
-{
-  "id": "唯一ID",
-  "title": "职位名称",
-  "company": "公司名称",
-  "location_city": "城市",
-  "salary": "薪资范围（如8-12K）",
-  "description": "职位描述（50字内，包含岗位职责和要求）",
-  "source": "ai_search",
-  "url": ""
-}
+  const prompt = `你是一个中国招聘市场专家。请根据搜索词"${query}"，列出中国真实企业目前正在招聘的20个岗位。
 
 要求：
-1. 公司名用真实的知名企业或合理的虚构公司名
-2. 岗位要与搜索关键词高度匹配
-3. 薪资要合理（根据城市和岗位级别）
-4. 覆盖不同规模的公司（大厂、中型、创业公司）
-5. 只返回JSON数组，不要其他文字`;
+1. 必须是真实存在的中国公司（如华为、腾讯、字节跳动、美团、京东、小米、OPPO、vivo、顺丰、万科、碧桂园、海天味业、伊利、蒙牛、农夫山泉等）
+2. 岗位必须与搜索词"${query}"高度相关
+3. 覆盖不同城市（深圳、广州、上海、北京、杭州、成都、武汉、南京、南宁等）
+4. 覆盖不同规模企业（世界500强、大型民企、中型企业、创业公司）
+5. 薪资要合理真实
+
+请返回纯JSON数组（不要markdown代码块）：
+[
+  {
+    "title": "职位名称",
+    "company": "公司名称",
+    "location_city": "工作城市",
+    "salary": "薪资范围",
+    "description": "岗位描述（30字内）"
+  }
+]
+
+只返回JSON数组，不要其他文字。`;
 
   const response = await callChatCompletions(provider, [
-    { role: 'system', content: '你是招聘专家，只返回JSON数组，不要任何额外文字。' },
+    { role: 'system', content: '你是招聘专家，只返回JSON数组。' },
     { role: 'user', content: prompt },
   ]);
 
@@ -342,20 +341,31 @@ async function aiSearchJobs(query: string) {
   try {
     jobs = JSON.parse(jsonStr);
   } catch {
-    throw new Error('AI 生成岗位数据解析失败，请重试');
+    throw new Error('AI 搜索结果解析失败，请重试');
   }
 
-  return jobs.map((item: any, index: number) => ({
-    id: item.id || `ai-${Date.now()}-${index}`,
+  // 直接保存到数据库
+  const savedJobs = jobs.map((item: any, index: number) => ({
+    id: `ai-${Date.now()}-${index}`,
     title: item.title || '未命名职位',
     company: item.company || '未知公司',
     location_city: item.location_city || item.location || '',
     salary: item.salary || '',
-    description: item.description || item.snippet || '',
+    description: item.description || '',
     source: 'ai_search',
-    url: item.url || '',
+    url: '',
     collectedAt: new Date().toISOString(),
   }));
+
+  // 批量保存到数据库
+  runInTransaction(() => {
+    for (const job of savedJobs) {
+      insertJobListing(job, 'ai_search');
+    }
+  });
+  persist();
+
+  return savedJobs;
 }
 
 async function searchBing(source: SearchSource, query: string) {

@@ -9,7 +9,7 @@ import {
   IconFileDescription, IconMessageCircle, IconCheck, IconX,
   IconPlayerPlay, IconRefresh, IconSparkles, IconListDetails,
   IconPlayerStop, IconChevronDown, IconChevronUp, IconBrain,
-  IconRobot, IconClock,
+  IconRobot, IconClock, IconBuilding,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../stores/useUserStore';
@@ -18,6 +18,7 @@ import { useEvaluationStore } from '../../stores/useEvaluationStore';
 import { useTrackerStore } from '../../stores/useTrackerStore';
 import { useInterviewStore } from '../../stores/useInterviewStore';
 import { useResumeStore } from '../../stores/useResumeStore';
+import { useCompanyStore } from '../../stores/useCompanyStore';
 import { useAutoPilotStore, type StepId, type LogEntry } from '../../stores/useAutoPilotStore';
 import { JobStatus } from '../../services/ai/AIServiceAdapter';
 
@@ -25,6 +26,7 @@ const STEP_ICONS: Record<StepId, React.ReactNode> = {
   parse: <IconFileText size={20} />,
   search: <IconSearch size={20} />,
   evaluate: <IconChartBar size={20} />,
+  company: <IconBuilding size={20} />,
   track: <IconListDetails size={20} />,
   resume: <IconFileDescription size={20} />,
   interview: <IconMessageCircle size={20} />,
@@ -186,8 +188,45 @@ export default function AutoPilot() {
       ap.addLog({ stepId: 'evaluate', type: 'success', title: `评估完成：${jobsEvaluated} 个评估，${topJobs} 个推荐` });
       ap.updateStep('evaluate', { status: 'done', detail: `${jobsEvaluated} 评估 / ${topJobs} 推荐` });
 
-      // ===== Step 4: 自动创建跟踪 =====
+      // ===== Step 4: 企业评估分析 =====
       ap.setCurrentStep(3);
+      ap.updateStep('company', { status: 'running' });
+      ap.addLog({ stepId: 'company', type: 'info', title: '开始企业评估分析...' });
+      
+      let companiesAnalyzed = 0;
+      const analyzedCompanies = new Set<string>();
+      for (const rec of recommended.slice(0, 5)) {
+        if (!pipelineRef.current) return;
+        const job = allJobs.find((j) => j.id === rec.job_listing_id);
+        if (!job || analyzedCompanies.has(job.company)) continue;
+        analyzedCompanies.add(job.company);
+        
+        ap.addLog({ stepId: 'company', type: 'ai_call', title: `分析企业: ${job.company}`, toolName: 'ai:analyzeCompany' });
+        try {
+          const analysis = await window.electronAPI.analyzeCompany(job.company, job.description);
+          await useCompanyStore.getState().addCompany({
+            id: `company-${Date.now()}-${companiesAnalyzed}`,
+            name: job.company,
+            industry: (analysis as any).industry || '未知',
+            size: (analysis as any).size || '未知',
+            strengths: (analysis as any).strengths || [],
+            weaknesses: (analysis as any).weaknesses || [],
+            culture_fit: (analysis as any).culture_fit || 50,
+            growth_potential: (analysis as any).growth_potential || 50,
+            recommendations: (analysis as any).recommendations || [],
+            created_at: new Date().toISOString(),
+          });
+          companiesAnalyzed++;
+          ap.addLog({ stepId: 'company', type: 'success', title: `${job.company} 分析完成` });
+        } catch (e: any) {
+          ap.addLog({ stepId: 'company', type: 'error', title: `${job.company} 分析失败: ${e.message || e}` });
+        }
+      }
+      ap.addLog({ stepId: 'company', type: 'success', title: `企业评估完成：${companiesAnalyzed} 家公司` });
+      ap.updateStep('company', { status: 'done', detail: `${companiesAnalyzed} 家公司` });
+
+      // ===== Step 5: 自动创建跟踪 =====
+      ap.setCurrentStep(4);
       ap.updateStep('track', { status: 'running' });
       for (const rec of recommended.slice(0, 5)) {
         if (!pipelineRef.current) return;
@@ -207,8 +246,8 @@ export default function AutoPilot() {
       ap.addLog({ stepId: 'track', type: 'success', title: `创建 ${tracksCreated} 条投递跟踪` });
       ap.updateStep('track', { status: 'done', detail: `${tracksCreated} 条跟踪` });
 
-      // ===== Step 5: 生成优化简历 =====
-      ap.setCurrentStep(4);
+      // ===== Step 6: 生成优化简历 =====
+      ap.setCurrentStep(5);
       ap.updateStep('resume', { status: 'running' });
       for (const rec of recommended.slice(0, 3)) {
         if (!pipelineRef.current) return;
@@ -227,8 +266,8 @@ export default function AutoPilot() {
       }
       ap.updateStep('resume', { status: 'done', detail: `${resumesGenerated} 份优化简历` });
 
-      // ===== Step 6: 生成面试准备 =====
-      ap.setCurrentStep(5);
+      // ===== Step 7: 生成面试准备 =====
+      ap.setCurrentStep(6);
       ap.updateStep('interview', { status: 'running' });
       for (const rec of recommended.slice(0, 3)) {
         if (!pipelineRef.current) return;
@@ -255,9 +294,9 @@ export default function AutoPilot() {
       ap.updateStep('interview', { status: 'done', detail: `${storiesGenerated} 个 STAR 故事` });
 
       // ===== 完成 =====
-      ap.setCurrentStep(6);
+      ap.setCurrentStep(7);
       ap.addLog({ stepId: 'interview', type: 'success', title: '🎉 全流程完成！' });
-      ap.setSummary({ jobsFound, jobsEvaluated, topJobs, tracksCreated, resumesGenerated, storiesGenerated });
+      ap.setSummary({ jobsFound, jobsEvaluated, topJobs, companiesAnalyzed, tracksCreated, resumesGenerated, storiesGenerated });
 
     } catch (err) {
       const stepId = ap.steps[Math.max(0, ap.currentStep)]?.id;
@@ -379,16 +418,18 @@ export default function AutoPilot() {
                   <Text c="dimmed">AI 已为你完成所有求职准备工作</Text>
                 </div>
               </Group>
-              <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} spacing="md">
+              <SimpleGrid cols={{ base: 2, sm: 3, md: 7 }} spacing="md">
                 <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="blue">{ap.summary.jobsFound}</Text><Text size="xs" c="dimmed">发现岗位</Text></Paper>
                 <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="cyan">{ap.summary.jobsEvaluated}</Text><Text size="xs" c="dimmed">已评估</Text></Paper>
                 <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="green">{ap.summary.topJobs}</Text><Text size="xs" c="dimmed">推荐岗位</Text></Paper>
+                <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="teal">{ap.summary.companiesAnalyzed}</Text><Text size="xs" c="dimmed">企业分析</Text></Paper>
                 <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="orange">{ap.summary.tracksCreated}</Text><Text size="xs" c="dimmed">创建跟踪</Text></Paper>
                 <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="violet">{ap.summary.resumesGenerated}</Text><Text size="xs" c="dimmed">优化简历</Text></Paper>
                 <Paper withBorder p="md" radius="md" ta="center"><Text size="xl" fw={700} c="grape">{ap.summary.storiesGenerated}</Text><Text size="xs" c="dimmed">STAR故事</Text></Paper>
               </SimpleGrid>
               <Group justify="center" gap="md">
                 <Button leftSection={<IconChartBar size={16} />} onClick={() => navigate('/tracker')}>查看投递跟踪</Button>
+                <Button variant="light" leftSection={<IconBuilding size={16} />} onClick={() => navigate('/companies')}>查看企业评估</Button>
                 <Button variant="light" leftSection={<IconFileDescription size={16} />} onClick={() => navigate('/resume-generator')}>查看优化简历</Button>
                 <Button variant="light" leftSection={<IconMessageCircle size={16} />} onClick={() => navigate('/interview')}>查看面试准备</Button>
               </Group>

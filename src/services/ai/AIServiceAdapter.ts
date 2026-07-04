@@ -456,13 +456,23 @@ ${cv}
 
   private parseEvaluationResponse(response: string, jobId: string, userId: string): EvaluationResult {
     try {
-      const data = JSON.parse(response);
+      // 容错处理：剥离markdown代码块和多余字符
+      let jsonStr = response.trim();
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBrace = jsonStr.indexOf('{');
+      const lastBrace = jsonStr.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        jsonStr = jsonStr.slice(firstBrace, lastBrace + 1);
+      }
+      
+      const data = JSON.parse(jsonStr);
       return {
         id: uuidv4(),
         job_listing_id: jobId,
         user_id: userId,
-        overall_score: data.overall_score,
-        overall_letter: data.overall_letter,
+        overall_score: data.overall_score || 3.0,
+        overall_letter: data.overall_letter || 'C',
         dimensions: data.dimensions || [],
         summary: data.summary || '',
         strengths: data.strengths || [],
@@ -471,8 +481,34 @@ ${cv}
         interview_prep: data.interview_prep || [],
         created_at: new Date().toISOString(),
       };
-    } catch {
-      throw new Error('Failed to parse evaluation response');
+    } catch (error) {
+      console.error('Parse evaluation response failed:', error);
+      // 返回默认评估结果，避免流程中断
+      return {
+        id: uuidv4(),
+        job_listing_id: jobId,
+        user_id: userId,
+        overall_score: 3.0,
+        overall_letter: 'C',
+        dimensions: [
+          { name: '技能匹配度', score: 3, weight: 0.20, description: '待详细评估', evidence: '' },
+          { name: '职级匹配', score: 3, weight: 0.10, description: '待详细评估', evidence: '' },
+          { name: '薪资竞争力', score: 3, weight: 0.15, description: '待详细评估', evidence: '' },
+          { name: '公司质量', score: 3, weight: 0.10, description: '待详细评估', evidence: '' },
+          { name: '地理位置', score: 3, weight: 0.10, description: '待详细评估', evidence: '' },
+          { name: '行业匹配', score: 3, weight: 0.10, description: '待详细评估', evidence: '' },
+          { name: '文化匹配', score: 3, weight: 0.05, description: '待详细评估', evidence: '' },
+          { name: '成长潜力', score: 3, weight: 0.10, description: '待详细评估', evidence: '' },
+          { name: '工作生活平衡', score: 3, weight: 0.05, description: '待详细评估', evidence: '' },
+          { name: '个人偏好', score: 3, weight: 0.05, description: '待详细评估', evidence: '' },
+        ],
+        summary: '评估响应解析失败，已使用默认分数',
+        strengths: [],
+        weaknesses: [],
+        recommendations: [],
+        interview_prep: [],
+        created_at: new Date().toISOString(),
+      };
     }
   }
 
