@@ -55,6 +55,69 @@ export interface ElectronAPI {
   getResume: () => Promise<unknown>;
   saveResume: (resume: unknown) => Promise<void>;
   extractPdfText: (filePath: string) => Promise<{ success: boolean; text: string; pageCount: number }>;
+
+  // Evaluation
+  saveEvaluation: (data: unknown) => Promise<{ id: string }>;
+  getEvaluations: (filters?: unknown) => Promise<unknown[]>;
+  getEvaluation: (id: string) => Promise<unknown | null>;
+  deleteEvaluation: (id: string) => Promise<void>;
+  saveEvaluationWeights: (userId: string, weights: unknown) => Promise<{ success: boolean }>;
+  getEvaluationWeights: (userId: string) => Promise<unknown | null>;
+
+  // Tracker
+  saveTracker: (data: unknown) => Promise<{ id: string }>;
+  getTrackers: (filters?: unknown) => Promise<unknown[]>;
+  getTracker: (id: string) => Promise<unknown | null>;
+  updateTrackerStatus: (id: string, status: string, notes?: string) => Promise<{ success: boolean }>;
+  updateTracker: (id: string, updates: unknown) => Promise<{ success: boolean }>;
+  deleteTracker: (id: string) => Promise<void>;
+  getTrackerStats: () => Promise<unknown>;
+  exportTrackerCSV: () => Promise<string>;
+
+  // Interview
+  saveInterviewStory: (data: unknown) => Promise<{ id: string }>;
+  getInterviewStories: (filters?: unknown) => Promise<unknown[]>;
+  getInterviewStory: (id: string) => Promise<unknown | null>;
+  updateInterviewStory: (id: string, updates: unknown) => Promise<{ success: boolean }>;
+  deleteInterviewStory: (id: string) => Promise<void>;
+  incrementStoryUsage: (id: string) => Promise<{ success: boolean }>;
+  saveInterviewQuestion: (data: unknown) => Promise<{ id: string }>;
+  getInterviewQuestions: (filters?: unknown) => Promise<unknown[]>;
+  getInterviewQuestion: (id: string) => Promise<unknown | null>;
+  updateInterviewQuestion: (id: string, updates: unknown) => Promise<{ success: boolean }>;
+  deleteInterviewQuestion: (id: string) => Promise<void>;
+  linkStoryToQuestion: (storyId: string, questionId: string) => Promise<{ success: boolean }>;
+  unlinkStoryFromQuestion: (questionId: string) => Promise<{ success: boolean }>;
+  getInterviewCompetencies: () => Promise<string[]>;
+  getInterviewAllTags: () => Promise<string[]>;
+  getMostUsedStories: (limit?: number) => Promise<unknown[]>;
+
+  // Resume
+  saveResumeTemplate: (data: unknown) => Promise<{ id: string }>;
+  getResumeTemplates: () => Promise<unknown[]>;
+  getResumeTemplate: (id: string) => Promise<unknown | null>;
+  updateResumeTemplate: (id: string, updates: unknown) => Promise<{ success: boolean }>;
+  deleteResumeTemplate: (id: string) => Promise<void>;
+  saveGeneratedResume: (data: unknown) => Promise<{ id: string }>;
+  getGeneratedResumes: (filters?: unknown) => Promise<unknown[]>;
+  getGeneratedResume: (id: string) => Promise<unknown | null>;
+  updateGeneratedResume: (id: string, updates: unknown) => Promise<{ success: boolean }>;
+  deleteGeneratedResume: (id: string) => Promise<void>;
+  getDefaultResumeTemplate: () => Promise<unknown | null>;
+  getResumeTemplateList: () => Promise<unknown[]>;
+
+  // Scan
+  saveScanConfig: (data: unknown) => Promise<{ id: string }>;
+  getScanConfigs: () => Promise<unknown[]>;
+  getScanConfig: (id: string) => Promise<unknown | null>;
+  updateScanConfig: (id: string, updates: unknown) => Promise<{ success: boolean }>;
+  deleteScanConfig: (id: string) => Promise<void>;
+  saveScannedJobs: (jobs: unknown[]) => Promise<{ success: boolean; count: number }>;
+  getScannedJobs: (filters?: unknown) => Promise<unknown[]>;
+  getScannedJob: (id: string) => Promise<unknown | null>;
+  updateScannedJob: (id: string, updates: unknown) => Promise<{ success: boolean }>;
+  deleteScannedJob: (id: string) => Promise<void>;
+  getJobStats: () => Promise<unknown>;
 }
 
 const electronAPI: ElectronAPI = {
@@ -101,6 +164,69 @@ const electronAPI: ElectronAPI = {
   getResume: () => ipcRenderer.invoke('user:getResume'),
   saveResume: (resume) => ipcRenderer.invoke('user:saveResume', resume),
   extractPdfText: (filePath) => ipcRenderer.invoke('user:extractPdfText', filePath),
+
+  // Evaluation
+  saveEvaluation: (data) => ipcRenderer.invoke('evaluation:save', data),
+  getEvaluations: (filters) => ipcRenderer.invoke('evaluation:getAll', filters),
+  getEvaluation: (id) => ipcRenderer.invoke('evaluation:get', id),
+  deleteEvaluation: (id) => ipcRenderer.invoke('evaluation:delete', id),
+  saveEvaluationWeights: (userId, weights) => ipcRenderer.invoke('evaluation:saveWeights', userId, weights),
+  getEvaluationWeights: (userId) => ipcRenderer.invoke('evaluation:getWeights', userId),
+
+  // Tracker
+  saveTracker: (data) => ipcRenderer.invoke('tracker:save', data),
+  getTrackers: (filters) => ipcRenderer.invoke('tracker:getAll', filters),
+  getTracker: (id) => ipcRenderer.invoke('tracker:get', id),
+  updateTrackerStatus: (id, status, notes) => ipcRenderer.invoke('tracker:updateStatus', id, status, notes),
+  updateTracker: (id, updates) => ipcRenderer.invoke('tracker:update', id, updates),
+  deleteTracker: (id) => ipcRenderer.invoke('tracker:delete', id),
+  getTrackerStats: () => ipcRenderer.invoke('tracker:getStats'),
+  exportTrackerCSV: () => ipcRenderer.invoke('tracker:exportCSV'),
+
+  // Interview
+  saveInterviewStory: (data) => ipcRenderer.invoke('interview:saveStory', data),
+  getInterviewStories: (filters) => ipcRenderer.invoke('interview:getStories', filters),
+  getInterviewStory: (id) => ipcRenderer.invoke('interview:getStory', id),
+  updateInterviewStory: (id, updates) => ipcRenderer.invoke('interview:updateStory', id, updates),
+  deleteInterviewStory: (id) => ipcRenderer.invoke('interview:deleteStory', id),
+  incrementStoryUsage: (id) => ipcRenderer.invoke('interview:incrementStoryUsage', id),
+  saveInterviewQuestion: (data) => ipcRenderer.invoke('interview:saveQuestion', data),
+  getInterviewQuestions: (filters) => ipcRenderer.invoke('interview:getQuestions', filters),
+  getInterviewQuestion: (id) => ipcRenderer.invoke('interview:getQuestion', id),
+  updateInterviewQuestion: (id, updates) => ipcRenderer.invoke('interview:updateQuestion', id, updates),
+  deleteInterviewQuestion: (id) => ipcRenderer.invoke('interview:deleteQuestion', id),
+  linkStoryToQuestion: (storyId, questionId) => ipcRenderer.invoke('interview:linkStoryToQuestion', storyId, questionId),
+  unlinkStoryFromQuestion: (questionId) => ipcRenderer.invoke('interview:unlinkStoryFromQuestion', questionId),
+  getInterviewCompetencies: () => ipcRenderer.invoke('interview:getCompetencies'),
+  getInterviewAllTags: () => ipcRenderer.invoke('interview:getAllTags'),
+  getMostUsedStories: (limit) => ipcRenderer.invoke('interview:getMostUsedStories', limit),
+
+  // Resume
+  saveResumeTemplate: (data) => ipcRenderer.invoke('resume:saveTemplate', data),
+  getResumeTemplates: () => ipcRenderer.invoke('resume:getTemplates'),
+  getResumeTemplate: (id) => ipcRenderer.invoke('resume:getTemplate', id),
+  updateResumeTemplate: (id, updates) => ipcRenderer.invoke('resume:updateTemplate', id, updates),
+  deleteResumeTemplate: (id) => ipcRenderer.invoke('resume:deleteTemplate', id),
+  saveGeneratedResume: (data) => ipcRenderer.invoke('resume:saveGenerated', data),
+  getGeneratedResumes: (filters) => ipcRenderer.invoke('resume:getGenerated', filters),
+  getGeneratedResume: (id) => ipcRenderer.invoke('resume:getGeneratedById', id),
+  updateGeneratedResume: (id, updates) => ipcRenderer.invoke('resume:updateGenerated', id, updates),
+  deleteGeneratedResume: (id) => ipcRenderer.invoke('resume:deleteGenerated', id),
+  getDefaultResumeTemplate: () => ipcRenderer.invoke('resume:getDefaultTemplate'),
+  getResumeTemplateList: () => ipcRenderer.invoke('resume:getTemplateList'),
+
+  // Scan
+  saveScanConfig: (data) => ipcRenderer.invoke('scan:saveConfig', data),
+  getScanConfigs: () => ipcRenderer.invoke('scan:getConfigs'),
+  getScanConfig: (id) => ipcRenderer.invoke('scan:getConfig', id),
+  updateScanConfig: (id, updates) => ipcRenderer.invoke('scan:updateConfig', id, updates),
+  deleteScanConfig: (id) => ipcRenderer.invoke('scan:deleteConfig', id),
+  saveScannedJobs: (jobs) => ipcRenderer.invoke('scan:saveJobs', jobs),
+  getScannedJobs: (filters) => ipcRenderer.invoke('scan:getJobs', filters),
+  getScannedJob: (id) => ipcRenderer.invoke('scan:getJob', id),
+  updateScannedJob: (id, updates) => ipcRenderer.invoke('scan:updateJob', id, updates),
+  deleteScannedJob: (id) => ipcRenderer.invoke('scan:deleteJob', id),
+  getJobStats: () => ipcRenderer.invoke('scan:getJobStats'),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

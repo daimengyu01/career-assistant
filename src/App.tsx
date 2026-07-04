@@ -6,7 +6,8 @@ import {
   IconBrain, IconBuilding, IconSparkles,
   IconUser, IconFileText, IconBriefcase,
   IconDatabase, IconRobot, IconDownload,
-  IconHome,
+  IconHome, IconListDetails, IconTimeline,
+  IconTemplate, IconSearch,
 } from '@tabler/icons-react';
 
 import { useUserStore } from './stores/useUserStore';
@@ -29,6 +30,7 @@ import ApiKeySettings from './components/settings/ApiKeySettings';
 import DataSourceManager from './components/settings/DataSourceManager';
 import DataBackup from './components/settings/DataBackup';
 import DisclaimerDialog from './components/common/DisclaimerDialog';
+import ApplicationTracker from './components/tracker/ApplicationTracker';
 
 const navItems = [
   { label: '首页', icon: IconHome, link: '/' },
@@ -38,6 +40,7 @@ const navItems = [
   { label: '职位获取', icon: IconBriefcase, link: '/jobs' },
   { label: '企业评估', icon: IconBuilding, link: '/companies' },
   { label: '智能推荐', icon: IconSparkles, link: '/recommendations' },
+  { label: '投递跟踪', icon: IconListDetails, link: '/tracker' },
   { label: 'AI 配置', icon: IconRobot, link: '/settings/api' },
   { label: '数据源管理', icon: IconDatabase, link: '/settings/datasource' },
   { label: '数据备份', icon: IconDownload, link: '/settings/backup' },
@@ -161,6 +164,7 @@ export default function App() {
           <Route path="/companies/:id" element={<CompanyDetail />} />
           <Route path="/companies/:id/edit" element={<CompanyForm />} />
           <Route path="/recommendations" element={<RecommendationList />} />
+          <Route path="/tracker" element={<ApplicationTracker />} />
           <Route path="/settings" element={<Navigate to="/settings/api" replace />} />
           <Route path="/settings/api" element={<ApiKeySettings />} />
           <Route path="/settings/datasource" element={<DataSourceManager />} />

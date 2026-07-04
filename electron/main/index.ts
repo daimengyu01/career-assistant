@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, shell, dialog } from 'electron';
 import path from 'path';
 import fs from 'fs';
-import { initDatabase, persist } from './db/index';
+import { initDatabase, persist, closeDatabase } from './db/index';
 import { registerAssessmentHandlers } from './ipc/assessment';
 import { registerCompanyHandlers } from './ipc/company';
 import { registerCrawlerHandlers } from './ipc/crawler';
@@ -9,6 +9,11 @@ import { registerSettingsHandlers } from './ipc/settings';
 import { registerAiHandlers } from './ipc/ai';
 import { registerBackupHandlers } from './ipc/backup';
 import { registerUserHandlers } from './ipc/user';
+import { registerEvaluationHandlers } from './ipc/evaluation';
+import { registerTrackerHandlers } from './ipc/tracker';
+import { registerInterviewHandlers } from './ipc/interview';
+import { registerResumeHandlers } from './ipc/resume';
+import { registerScanHandlers } from './ipc/scan';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -147,6 +152,11 @@ app.whenReady().then(async () => {
   registerAiHandlers();
   registerBackupHandlers();
   registerUserHandlers();
+  registerEvaluationHandlers();
+  registerTrackerHandlers();
+  registerInterviewHandlers();
+  registerResumeHandlers();
+  registerScanHandlers();
   createWindow();
 
   app.on('activate', () => {

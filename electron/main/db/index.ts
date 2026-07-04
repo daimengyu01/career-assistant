@@ -144,6 +144,132 @@ CREATE TABLE IF NOT EXISTS job_listings (
   collected_at TEXT DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (company_id) REFERENCES companies(id)
 );
+
+-- 新增表：支持Career-Ops功能集成
+CREATE TABLE IF NOT EXISTS scan_configs (
+  id TEXT PRIMARY KEY,
+  portal_name TEXT NOT NULL,
+  portal_type TEXT NOT NULL,
+  url_pattern TEXT NOT NULL,
+  keywords TEXT DEFAULT '[]',
+  is_active INTEGER DEFAULT 1,
+  last_scanned_at TEXT,
+  scan_interval_hours INTEGER DEFAULT 24,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS interview_stories (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  competency TEXT NOT NULL,
+  situation TEXT NOT NULL,
+  task TEXT NOT NULL,
+  action TEXT NOT NULL,
+  result TEXT NOT NULL,
+  reflection TEXT,
+  tags TEXT DEFAULT '[]',
+  use_count INTEGER DEFAULT 0,
+  last_used_at TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS interview_questions (
+  id TEXT PRIMARY KEY,
+  job_listing_id TEXT,
+  question_text TEXT NOT NULL,
+  question_type TEXT,
+  suggested_story_id TEXT,
+  user_answer TEXT,
+  ai_feedback TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (job_listing_id) REFERENCES job_listings(id),
+  FOREIGN KEY (suggested_story_id) REFERENCES interview_stories(id)
+);
+
+CREATE TABLE IF NOT EXISTS application_tracker (
+  id TEXT PRIMARY KEY,
+  job_listing_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'discovered',
+  status_history TEXT DEFAULT '[]',
+  notes TEXT,
+  follow_up_date TEXT,
+  contact_person TEXT,
+  contact_email TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (job_listing_id) REFERENCES job_listings(id)
+);
+
+CREATE TABLE IF NOT EXISTS evaluation_weights (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  skill_match REAL DEFAULT 0.20,
+  level_fit REAL DEFAULT 0.10,
+  salary_competitiveness REAL DEFAULT 0.15,
+  company_quality REAL DEFAULT 0.10,
+  location REAL DEFAULT 0.10,
+  industry_match REAL DEFAULT 0.10,
+  culture_fit REAL DEFAULT 0.05,
+  growth_potential REAL DEFAULT 0.10,
+  work_life_balance REAL DEFAULT 0.05,
+  personal_preference REAL DEFAULT 0.05,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES user_profiles(id)
+);
+
+CREATE TABLE IF NOT EXISTS resume_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  html_template TEXT NOT NULL,
+  css_styles TEXT,
+  is_default INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS generated_resumes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  job_listing_id TEXT,
+  template_id TEXT NOT NULL,
+  resume_content TEXT NOT NULL,
+  pdf_path TEXT,
+  keywords_injected TEXT DEFAULT '[]',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES user_profiles(id),
+  FOREIGN KEY (job_listing_id) REFERENCES job_listings(id),
+  FOREIGN KEY (template_id) REFERENCES resume_templates(id)
+);
+
+CREATE TABLE IF NOT EXISTS batch_jobs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  job_type TEXT NOT NULL,
+  status TEXT DEFAULT 'pending',
+  progress REAL DEFAULT 0,
+  total_items INTEGER DEFAULT 0,
+  completed_items INTEGER DEFAULT 0,
+  failed_items INTEGER DEFAULT 0,
+  result_data TEXT,
+  error_message TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  completed_at TEXT,
+  FOREIGN KEY (user_id) REFERENCES user_profiles(id)
+);
+
+CREATE TABLE IF NOT EXISTS batch_job_items (
+  id TEXT PRIMARY KEY,
+  batch_job_id TEXT NOT NULL,
+  job_listing_id TEXT,
+  status TEXT DEFAULT 'pending',
+  result_data TEXT,
+  error_message TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  completed_at TEXT,
+  FOREIGN KEY (batch_job_id) REFERENCES batch_jobs(id),
+  FOREIGN KEY (job_listing_id) REFERENCES job_listings(id)
+);
 `;
 
 // TODO: sql.js 未提供类型声明文件（也无 @types/sql.js 依赖），
