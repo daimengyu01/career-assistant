@@ -30,6 +30,7 @@ import {
   IconTarget,
   IconDeviceFloppy,
   IconX,
+  IconListDetails,
 } from '@tabler/icons-react';
 
 interface JobItem {
@@ -490,17 +491,41 @@ export default function JobDiscovery() {
                     </Group>
                   )}
                   {job.url && (
-                    <Button
-                      component="a"
-                      href={job.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      variant="subtle"
-                      size="xs"
-                      mt={4}
-                    >
-                      查看原职位
-                    </Button>
+                    <Group gap="xs">
+                      <Button
+                        component="a"
+                        href={job.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        variant="subtle"
+                        size="xs"
+                        mt={4}
+                      >
+                        查看原职位
+                      </Button>
+                      <Button
+                        variant="light"
+                        size="xs"
+                        mt={4}
+                        leftSection={<IconListDetails size={14} />}
+                        onClick={async () => {
+                          try {
+                            await window.electronAPI?.saveTracker?.({
+                              job_listing_id: job.id,
+                              job_title: job.title,
+                              company: job.company,
+                              status: 'discovered',
+                              notes: '',
+                            });
+                            navigate('/tracker');
+                          } catch (err) {
+                            console.error('Failed to track job:', err);
+                          }
+                        }}
+                      >
+                        投递跟踪
+                      </Button>
+                    </Group>
                   )}
                 </Stack>
               </Card>

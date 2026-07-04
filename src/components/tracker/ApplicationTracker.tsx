@@ -1,47 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Box,
-  Tabs,
-  Tab,
-  Paper,
-  Typography,
+  Container,
+  Title,
+  Text,
   Button,
-  TextField,
+  Group,
+  Tabs,
+  Paper,
+  TextInput,
   Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Grid,
-  Card,
-  CardContent,
-  Chip,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TablePagination,
+  Badge,
+  ActionIcon,
+  Modal,
   Tooltip,
+  SimpleGrid,
+  Stack,
+  Box,
+  Pagination,
   Alert,
-  CircularProgress,
-} from '@mui/material';
+  Center,
+} from '@mantine/core';
 import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Visibility as ViewIcon,
-  FilterList as FilterIcon,
-  GetApp as ExportIcon,
-  Timeline as TimelineIcon,
-  ViewKanban as KanbanIcon,
-  TableChart as ListIcon,
-} from '@mui/icons-material';
+  IconPlus,
+  IconDownload,
+  IconList,
+  IconLayoutKanban,
+  IconClock,
+  IconEye,
+  IconEdit,
+  IconTrash,
+  IconFilter,
+} from '@tabler/icons-react';
 import { useTrackerStore, ApplicationRecord } from '../../stores/useTrackerStore';
 import { JobStatus, STATUS_FLOW } from '../../services/ai/AIServiceAdapter';
 import ApplicationDetail from './ApplicationDetail';
@@ -50,27 +40,7 @@ import KanbanView from './KanbanView';
 import TimelineView from './TimelineView';
 import StatsDashboard from './StatsDashboard';
 
-interface TabPanelProps {
-  children?: React.ReactNode;
-  index: number;
-  value: number;
-}
-
-function TabPanel(props: TabPanelProps) {
-  const { children, value, index, ...other } = props;
-
-  return (
-    <div
-      role="tabpanel"
-      hidden={value !== index}
-      id={`tracker-tabpanel-${index}`}
-      aria-labelledby={`tracker-tab-${index}`}
-      {...other}
-    >
-      {value === index && <Box sx={{ p: 3 }}>{children}</Box>}
-    </div>
-  );
-}
+const ROWS_PER_PAGE = 10;
 
 const ApplicationTracker: React.FC = () => {
   const {
@@ -78,13 +48,11 @@ const ApplicationTracker: React.FC = () => {
     currentApplication,
     viewMode,
     filters,
-    setApplications,
     addApplication,
     updateApplication,
     deleteApplication,
     setCurrentApplication,
     updateStatus,
-    getValidNextStatuses,
     setViewMode,
     setFilters,
     clearFilters,
@@ -94,21 +62,15 @@ const ApplicationTracker: React.FC = () => {
     exportToCSV,
   } = useTrackerStore();
 
-  const [tabValue, setTabValue] = useState(0);
+  const [activeTab, setActiveTab] = useState<string | null>('applications');
   const [openForm, setOpenForm] = useState(false);
   const [editingApplication, setEditingApplication] = useState<ApplicationRecord | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     loadFromBackend();
   }, [loadFromBackend]);
-
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
-    setTabValue(newValue);
-  };
 
   const handleAddApplication = () => {
     setEditingApplication(null);
@@ -166,30 +128,30 @@ const ApplicationTracker: React.FC = () => {
   };
 
   const handleFilterChange = (key: string, value: any) => {
-    setFilters({ [key]: value });
+    setFilters({ [key]: value || undefined });
   };
 
   const filteredApplications = getFilteredApplications();
   const stats = getStats();
 
-  const getStatusColor = (status: JobStatus) => {
-    const colors: { [key: string]: string } = {
-      [JobStatus.DISCOVERED]: '#9e9e9e',
-      [JobStatus.EVALUATED]: '#2196f3',
-      [JobStatus.APPLIED]: '#ff9800',
-      [JobStatus.PHONE_SCREEN]: '#9c27b0',
-      [JobStatus.TECHNICAL_INTERVIEW]: '#3f51b5',
-      [JobStatus.ONSITE]: '#00bcd4',
-      [JobStatus.OFFER]: '#4caf50',
-      [JobStatus.ACCEPTED]: '#8bc34a',
-      [JobStatus.REJECTED]: '#f44336',
-      [JobStatus.WITHDRAWN]: '#795548',
+  const getStatusColor = (status: JobStatus): string => {
+    const colors: Record<string, string> = {
+      [JobStatus.DISCOVERED]: 'gray',
+      [JobStatus.EVALUATED]: 'blue',
+      [JobStatus.APPLIED]: 'orange',
+      [JobStatus.PHONE_SCREEN]: 'violet',
+      [JobStatus.TECHNICAL_INTERVIEW]: 'indigo',
+      [JobStatus.ONSITE]: 'cyan',
+      [JobStatus.OFFER]: 'green',
+      [JobStatus.ACCEPTED]: 'lime',
+      [JobStatus.REJECTED]: 'red',
+      [JobStatus.WITHDRAWN]: 'brown',
     };
-    return colors[status] || '#9e9e9e';
+    return colors[status] || 'gray';
   };
 
-  const getStatusLabel = (status: JobStatus) => {
-    const labels: { [key: string]: string } = {
+  const getStatusLabel = (status: JobStatus): string => {
+    const labels: Record<string, string> = {
       [JobStatus.DISCOVERED]: '已发现',
       [JobStatus.EVALUATED]: '已评估',
       [JobStatus.APPLIED]: '已投递',
@@ -204,253 +166,270 @@ const ApplicationTracker: React.FC = () => {
     return labels[status] || status;
   };
 
+  const statusSelectData = [
+    { value: '', label: '全部' },
+    ...Object.values(JobStatus).map((status) => ({
+      value: status,
+      label: getStatusLabel(status),
+    })),
+  ];
+
+  // 分页计算
+  const totalFiltered = filteredApplications.length;
+  const totalPages = Math.ceil(totalFiltered / ROWS_PER_PAGE);
+  const paginatedApplications = filteredApplications.slice(
+    (page - 1) * ROWS_PER_PAGE,
+    page * ROWS_PER_PAGE
+  );
+
+  // 列表视图表格行
+  const rows = paginatedApplications.map((app) => (
+    <Table.Tr key={app.id}>
+      <Table.Td>{app.job_title}</Table.Td>
+      <Table.Td>{app.company}</Table.Td>
+      <Table.Td>
+        <Badge color={getStatusColor(app.status)} variant="light">
+          {getStatusLabel(app.status)}
+        </Badge>
+      </Table.Td>
+      <Table.Td>
+        {new Date(app.created_at).toLocaleDateString()}
+      </Table.Td>
+      <Table.Td>
+        {new Date(app.updated_at).toLocaleDateString()}
+      </Table.Td>
+      <Table.Td>
+        <Group gap={4}>
+          <Tooltip label="查看详情">
+            <ActionIcon
+              variant="subtle"
+              color="blue"
+              size="sm"
+              onClick={() => setCurrentApplication(app)}
+            >
+              <IconEye size={16} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="编辑">
+            <ActionIcon
+              variant="subtle"
+              color="yellow"
+              size="sm"
+              onClick={() => handleEditApplication(app)}
+            >
+              <IconEdit size={16} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="删除">
+            <ActionIcon
+              variant="subtle"
+              color="red"
+              size="sm"
+              onClick={() => handleDeleteApplication(app.id)}
+            >
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+      </Table.Td>
+    </Table.Tr>
+  ));
+
   return (
-    <Box sx={{ width: '100%' }}>
+    <Container fluid p="md">
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
+        <Alert
+          color="red"
+          mb="md"
+          withCloseButton
+          onClose={() => setError(null)}
+        >
           {error}
         </Alert>
       )}
 
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-        <Tabs value={tabValue} onChange={handleTabChange} aria-label="tracker tabs">
-          <Tab label="申请列表" />
-          <Tab label="统计仪表板" />
-        </Tabs>
-      </Box>
+      <Tabs value={activeTab} onChange={setActiveTab}>
+        <Tabs.List>
+          <Tabs.Tab value="applications">申请列表</Tabs.Tab>
+          <Tabs.Tab value="stats">统计仪表板</Tabs.Tab>
+        </Tabs.List>
 
-      <TabPanel value={tabValue} index={0}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={handleAddApplication}
-            >
-              添加申请
-            </Button>
-            <Button
-              variant="outlined"
-              startIcon={<ExportIcon />}
-              onClick={handleExportCSV}
-            >
-              导出CSV
-            </Button>
-          </Box>
-
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Tooltip title="列表视图">
-              <IconButton
-                color={viewMode === 'list' ? 'primary' : 'default'}
-                onClick={() => setViewMode('list')}
-              >
-                <ListIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="看板视图">
-              <IconButton
-                color={viewMode === 'kanban' ? 'primary' : 'default'}
-                onClick={() => setViewMode('kanban')}
-              >
-                <KanbanIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="时间线视图">
-              <IconButton
-                color={viewMode === 'timeline' ? 'primary' : 'default'}
-                onClick={() => setViewMode('timeline')}
-              >
-                <TimelineIcon />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        </Box>
-
-        {/* 筛选器 */}
-        <Paper sx={{ p: 2, mb: 2 }}>
-          <Grid container spacing={2} alignItems="center">
-            <Grid item xs={12} sm={3}>
-              <FormControl fullWidth size="small">
-                <InputLabel>状态</InputLabel>
-                <Select
-                  value={filters.status || ''}
-                  onChange={(e) => handleFilterChange('status', e.target.value || undefined)}
-                  label="状态"
-                >
-                  <MenuItem value="">全部</MenuItem>
-                  {Object.values(JobStatus).map((status) => (
-                    <MenuItem key={status} value={status}>
-                      {getStatusLabel(status)}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Grid>
-            <Grid item xs={12} sm={3}>
-              <TextField
-                fullWidth
-                size="small"
-                label="公司"
-                value={filters.company || ''}
-                onChange={(e) => handleFilterChange('company', e.target.value || undefined)}
-              />
-            </Grid>
-            <Grid item xs={12} sm={3}>
+        <Tabs.Panel value="applications" pt="md">
+          {/* 顶部操作栏 */}
+          <Group justify="space-between" mb="md">
+            <Group>
               <Button
-                variant="outlined"
-                startIcon={<FilterIcon />}
-                onClick={clearFilters}
+                leftSection={<IconPlus size={16} />}
+                onClick={handleAddApplication}
               >
-                清除筛选
+                添加申请
               </Button>
-            </Grid>
-          </Grid>
-        </Paper>
+              <Button
+                variant="outline"
+                leftSection={<IconDownload size={16} />}
+                onClick={handleExportCSV}
+              >
+                导出CSV
+              </Button>
+            </Group>
 
-        {/* 视图内容 */}
-        {viewMode === 'list' && (
-          <Paper>
-            <TableContainer>
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>职位</TableCell>
-                    <TableCell>公司</TableCell>
-                    <TableCell>状态</TableCell>
-                    <TableCell>投递时间</TableCell>
-                    <TableCell>最后更新</TableCell>
-                    <TableCell>操作</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredApplications
-                    .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
-                    .map((app) => (
-                      <TableRow key={app.id}>
-                        <TableCell>{app.job_title}</TableCell>
-                        <TableCell>{app.company}</TableCell>
-                        <TableCell>
-                          <Chip
-                            label={getStatusLabel(app.status)}
-                            size="small"
-                            sx={{
-                              backgroundColor: getStatusColor(app.status),
-                              color: 'white',
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          {new Date(app.created_at).toLocaleDateString()}
-                        </TableCell>
-                        <TableCell>
-                          {new Date(app.updated_at).toLocaleDateString()}
-                        </TableCell>
-                        <TableCell>
-                          <Tooltip title="查看详情">
-                            <IconButton
-                              size="small"
-                              onClick={() => setCurrentApplication(app)}
-                            >
-                              <ViewIcon />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="编辑">
-                            <IconButton
-                              size="small"
-                              onClick={() => handleEditApplication(app)}
-                            >
-                              <EditIcon />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="删除">
-                            <IconButton
-                              size="small"
-                              onClick={() => handleDeleteApplication(app.id)}
-                            >
-                              <DeleteIcon />
-                            </IconButton>
-                          </Tooltip>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-            <TablePagination
-              rowsPerPageOptions={[5, 10, 25]}
-              component="div"
-              count={filteredApplications.length}
-              rowsPerPage={rowsPerPage}
-              page={page}
-              onPageChange={(_, newPage) => setPage(newPage)}
-              onRowsPerPageChange={(e) => {
-                setRowsPerPage(parseInt(e.target.value, 10));
-                setPage(0);
-              }}
-            />
+            <Group gap={4}>
+              <Tooltip label="列表视图">
+                <ActionIcon
+                  variant={viewMode === 'list' ? 'filled' : 'subtle'}
+                  color={viewMode === 'list' ? 'blue' : 'gray'}
+                  onClick={() => setViewMode('list')}
+                >
+                  <IconList size={18} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="看板视图">
+                <ActionIcon
+                  variant={viewMode === 'kanban' ? 'filled' : 'subtle'}
+                  color={viewMode === 'kanban' ? 'blue' : 'gray'}
+                  onClick={() => setViewMode('kanban')}
+                >
+                  <IconLayoutKanban size={18} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="时间线视图">
+                <ActionIcon
+                  variant={viewMode === 'timeline' ? 'filled' : 'subtle'}
+                  color={viewMode === 'timeline' ? 'blue' : 'gray'}
+                  onClick={() => setViewMode('timeline')}
+                >
+                  <IconClock size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </Group>
+          </Group>
+
+          {/* 筛选器 */}
+          <Paper withBorder p="md" mb="md">
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+              <Select
+                label="状态"
+                placeholder="选择状态"
+                data={statusSelectData}
+                value={filters.status || ''}
+                onChange={(value) => handleFilterChange('status', value)}
+                clearable
+              />
+              <TextInput
+                label="公司"
+                placeholder="输入公司名称"
+                value={filters.company || ''}
+                onChange={(e) => handleFilterChange('company', e.currentTarget.value)}
+              />
+              <Box pt={24}>
+                <Button
+                  variant="outline"
+                  leftSection={<IconFilter size={16} />}
+                  onClick={clearFilters}
+                >
+                  清除筛选
+                </Button>
+              </Box>
+            </SimpleGrid>
           </Paper>
-        )}
 
-        {viewMode === 'kanban' && (
-          <KanbanView
-            applications={filteredApplications}
-            onStatusChange={handleStatusChange}
-            onView={setCurrentApplication}
-            onEdit={handleEditApplication}
-            onDelete={handleDeleteApplication}
-          />
-        )}
+          {/* 视图内容 */}
+          {viewMode === 'list' && (
+            <Paper withBorder>
+              <Table striped highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>职位</Table.Th>
+                    <Table.Th>公司</Table.Th>
+                    <Table.Th>状态</Table.Th>
+                    <Table.Th>投递时间</Table.Th>
+                    <Table.Th>最后更新</Table.Th>
+                    <Table.Th>操作</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {rows.length > 0 ? (
+                    rows
+                  ) : (
+                    <Table.Tr>
+                      <Table.Td colSpan={6}>
+                        <Center py="xl">
+                          <Text c="dimmed">暂无申请记录</Text>
+                        </Center>
+                      </Table.Td>
+                    </Table.Tr>
+                  )}
+                </Table.Tbody>
+              </Table>
 
-        {viewMode === 'timeline' && (
-          <TimelineView
-            applications={filteredApplications}
-            onView={setCurrentApplication}
-          />
-        )}
-      </TabPanel>
+              {totalPages > 1 && (
+                <Group justify="center" py="md">
+                  <Pagination
+                    total={totalPages}
+                    value={page}
+                    onChange={setPage}
+                    size="sm"
+                  />
+                </Group>
+              )}
+            </Paper>
+          )}
 
-      <TabPanel value={tabValue} index={1}>
-        <StatsDashboard stats={stats} />
-      </TabPanel>
-
-      {/* 申请表单对话框 */}
-      <Dialog
-        open={openForm}
-        onClose={() => setOpenForm(false)}
-        maxWidth="md"
-        fullWidth
-      >
-        <DialogTitle>
-          {editingApplication ? '编辑申请' : '添加申请'}
-        </DialogTitle>
-        <DialogContent>
-          <ApplicationForm
-            application={editingApplication}
-            onSave={handleSaveApplication}
-            onCancel={() => setOpenForm(false)}
-          />
-        </DialogContent>
-      </Dialog>
-
-      {/* 申请详情对话框 */}
-      <Dialog
-        open={!!currentApplication}
-        onClose={() => setCurrentApplication(null)}
-        maxWidth="md"
-        fullWidth
-      >
-        <DialogTitle>申请详情</DialogTitle>
-        <DialogContent>
-          {currentApplication && (
-            <ApplicationDetail
-              application={currentApplication}
+          {viewMode === 'kanban' && (
+            <KanbanView
+              applications={filteredApplications}
               onStatusChange={handleStatusChange}
-              onClose={() => setCurrentApplication(null)}
+              onView={setCurrentApplication}
+              onEdit={handleEditApplication}
+              onDelete={handleDeleteApplication}
             />
           )}
-        </DialogContent>
-      </Dialog>
-    </Box>
+
+          {viewMode === 'timeline' && (
+            <TimelineView
+              applications={filteredApplications}
+              onView={setCurrentApplication}
+            />
+          )}
+        </Tabs.Panel>
+
+        <Tabs.Panel value="stats" pt="md">
+          <StatsDashboard stats={stats} />
+        </Tabs.Panel>
+      </Tabs>
+
+      {/* 添加/编辑申请对话框 */}
+      <Modal
+        opened={openForm}
+        onClose={() => setOpenForm(false)}
+        title={editingApplication ? '编辑申请' : '添加申请'}
+        size="lg"
+        centered
+      >
+        <ApplicationForm
+          application={editingApplication}
+          onSave={handleSaveApplication}
+          onCancel={() => setOpenForm(false)}
+        />
+      </Modal>
+
+      {/* 申请详情对话框 */}
+      <Modal
+        opened={!!currentApplication}
+        onClose={() => setCurrentApplication(null)}
+        title="申请详情"
+        size="lg"
+        centered
+      >
+        {currentApplication && (
+          <ApplicationDetail
+            application={currentApplication}
+            onStatusChange={handleStatusChange}
+            onClose={() => setCurrentApplication(null)}
+          />
+        )}
+      </Modal>
+    </Container>
   );
 };
 

@@ -2,23 +2,15 @@ import React from 'react';
 import {
   Box,
   Paper,
-  Typography,
-  Timeline,
-  TimelineItem,
-  TimelineSeparator,
-  TimelineConnector,
-  TimelineContent,
-  TimelineDot,
-  TimelineOppositeContent,
-  Chip,
+  Text,
+  Badge,
+  Group,
+  Stack,
   Button,
-} from '@mui/material';
-import {
-  CheckCircle as CheckCircleIcon,
-  Cancel as CancelIcon,
-  Schedule as ScheduleIcon,
-  Work as WorkIcon,
-} from '@mui/icons-material';
+  Timeline,
+  Center,
+} from '@mantine/core';
+import { IconBriefcase } from '@tabler/icons-react';
 import { ApplicationRecord } from '../../stores/useTrackerStore';
 import { JobStatus } from '../../services/ai/AIServiceAdapter';
 
@@ -31,24 +23,24 @@ const TimelineView: React.FC<TimelineViewProps> = ({
   applications,
   onView,
 }) => {
-  const getStatusColor = (status: JobStatus) => {
-    const colors: { [key: string]: string } = {
-      [JobStatus.DISCOVERED]: '#9e9e9e',
-      [JobStatus.EVALUATED]: '#2196f3',
-      [JobStatus.APPLIED]: '#ff9800',
-      [JobStatus.PHONE_SCREEN]: '#9c27b0',
-      [JobStatus.TECHNICAL_INTERVIEW]: '#3f51b5',
-      [JobStatus.ONSITE]: '#00bcd4',
-      [JobStatus.OFFER]: '#4caf50',
-      [JobStatus.ACCEPTED]: '#8bc34a',
-      [JobStatus.REJECTED]: '#f44336',
-      [JobStatus.WITHDRAWN]: '#795548',
+  const getStatusColor = (status: JobStatus): string => {
+    const colors: Record<string, string> = {
+      [JobStatus.DISCOVERED]: 'gray',
+      [JobStatus.EVALUATED]: 'blue',
+      [JobStatus.APPLIED]: 'orange',
+      [JobStatus.PHONE_SCREEN]: 'violet',
+      [JobStatus.TECHNICAL_INTERVIEW]: 'indigo',
+      [JobStatus.ONSITE]: 'cyan',
+      [JobStatus.OFFER]: 'green',
+      [JobStatus.ACCEPTED]: 'lime',
+      [JobStatus.REJECTED]: 'red',
+      [JobStatus.WITHDRAWN]: 'brown',
     };
-    return colors[status] || '#9e9e9e';
+    return colors[status] || 'gray';
   };
 
-  const getStatusLabel = (status: JobStatus) => {
-    const labels: { [key: string]: string } = {
+  const getStatusLabel = (status: JobStatus): string => {
+    const labels: Record<string, string> = {
       [JobStatus.DISCOVERED]: '已发现',
       [JobStatus.EVALUATED]: '已评估',
       [JobStatus.APPLIED]: '已投递',
@@ -63,106 +55,104 @@ const TimelineView: React.FC<TimelineViewProps> = ({
     return labels[status] || status;
   };
 
-  const getTimelineIcon = (status: JobStatus) => {
-    if (status === JobStatus.REJECTED || status === JobStatus.WITHDRAWN) {
-      return <CancelIcon />;
-    }
-    if (status === JobStatus.ACCEPTED || status === JobStatus.OFFER) {
-      return <CheckCircleIcon />;
-    }
-    return <WorkIcon />;
-  };
-
-  // 按时间排序
+  // 按更新时间倒序排序
   const sortedApplications = [...applications].sort(
     (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
   );
 
+  if (sortedApplications.length === 0) {
+    return (
+      <Paper p="xl" withBorder radius="md">
+        <Center py="xl">
+          <Stack align="center" gap="sm">
+            <IconBriefcase size={48} stroke={1.5} color="var(--mantine-color-dimmed)" />
+            <Text c="dimmed" size="lg">
+              暂无申请记录
+            </Text>
+          </Stack>
+        </Center>
+      </Paper>
+    );
+  }
+
   return (
-    <Paper sx={{ p: 3 }}>
-      <Typography variant="h6" gutterBottom>
+    <Paper p="md" withBorder radius="md">
+      <Text size="lg" fw={700} mb="md">
         申请时间线
-      </Typography>
-      <Timeline position="alternate">
-        {sortedApplications.map((app) => (
-          <TimelineItem key={app.id}>
-            <TimelineOppositeContent color="text.secondary">
-              <Typography variant="body2">
-                {new Date(app.updated_at).toLocaleDateString()}
-              </Typography>
-              <Typography variant="caption">
-                {new Date(app.updated_at).toLocaleTimeString()}
-              </Typography>
-            </TimelineOppositeContent>
-            <TimelineSeparator>
-              <TimelineDot
-                sx={{
-                  backgroundColor: getStatusColor(app.status),
-                  cursor: 'pointer',
-                }}
-                onClick={() => onView(app)}
-              >
-                {getTimelineIcon(app.status)}
-              </TimelineDot>
-              <TimelineConnector />
-            </TimelineSeparator>
-            <TimelineContent>
-              <Paper
-                elevation={2}
-                sx={{
-                  p: 2,
-                  cursor: 'pointer',
-                  '&:hover': {
-                    backgroundColor: '#f5f5f5',
-                  },
-                }}
-                onClick={() => onView(app)}
-              >
+      </Text>
+      <Timeline
+        active={sortedApplications.length - 1}
+        bulletSize={24}
+        lineWidth={2}
+        color="blue"
+      >
+        {sortedApplications.map((app) => {
+          const updatedDate = new Date(app.updated_at);
+          return (
+            <Timeline.Item
+              key={app.id}
+              bullet={
                 <Box
-                  sx={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    mb: 1,
+                  w={12}
+                  h={12}
+                  style={{
+                    borderRadius: '50%',
+                    backgroundColor: `var(--mantine-color-${getStatusColor(app.status)}-filled)`,
                   }}
-                >
-                  <Box>
-                    <Typography variant="subtitle1" fontWeight="bold">
+                />
+              }
+              title={
+                <Group justify="space-between" align="flex-start" wrap="nowrap" mb={4}>
+                  <Box style={{ flex: 1 }}>
+                    <Text size="sm" fw={600}>
                       {app.job_title}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    </Text>
+                    <Text size="xs" c="dimmed">
                       {app.company}
-                    </Typography>
+                    </Text>
                   </Box>
-                  <Chip
-                    label={getStatusLabel(app.status)}
-                    size="small"
-                    sx={{
-                      backgroundColor: getStatusColor(app.status),
-                      color: 'white',
-                    }}
-                  />
-                </Box>
+                  <Badge
+                    size="sm"
+                    variant="light"
+                    color={getStatusColor(app.status)}
+                  >
+                    {getStatusLabel(app.status)}
+                  </Badge>
+                </Group>
+              }
+            >
+              <Stack gap="xs">
+                <Text size="xs" c="dimmed">
+                  {updatedDate.toLocaleDateString('zh-CN', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                  })}{' '}
+                  {updatedDate.toLocaleTimeString('zh-CN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </Text>
                 {app.notes && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Text size="sm" c="dimmed">
                     {app.notes}
-                  </Typography>
+                  </Text>
                 )}
-                <Box sx={{ mt: 1 }}>
-                  <Button size="small" onClick={() => onView(app)}>
+                <Box>
+                  <Button
+                    size="xs"
+                    variant="light"
+                    color={getStatusColor(app.status)}
+                    onClick={() => onView(app)}
+                  >
                     查看详情
                   </Button>
                 </Box>
-              </Paper>
-            </TimelineContent>
-          </TimelineItem>
-        ))}
+              </Stack>
+            </Timeline.Item>
+          );
+        })}
       </Timeline>
-      {sortedApplications.length === 0 && (
-        <Box sx={{ textAlign: 'center', py: 4 }}>
-          <Typography color="text.secondary">暂无申请记录</Typography>
-        </Box>
-      )}
     </Paper>
   );
 };

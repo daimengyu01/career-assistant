@@ -2,18 +2,20 @@ import React from 'react';
 import {
   Box,
   Paper,
-  Typography,
+  Text,
+  Badge,
   Card,
-  CardContent,
-  Chip,
-  IconButton,
+  Group,
+  Stack,
+  ScrollArea,
+  ActionIcon,
   Tooltip,
-} from '@mui/material';
+} from '@mantine/core';
 import {
-  Visibility as ViewIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-} from '@mui/icons-material';
+  IconEye,
+  IconEdit,
+  IconTrash,
+} from '@tabler/icons-react';
 import { ApplicationRecord } from '../../stores/useTrackerStore';
 import { JobStatus } from '../../services/ai/AIServiceAdapter';
 
@@ -32,24 +34,24 @@ const KanbanView: React.FC<KanbanViewProps> = ({
   onEdit,
   onDelete,
 }) => {
-  const getStatusColor = (status: JobStatus) => {
-    const colors: { [key: string]: string } = {
-      [JobStatus.DISCOVERED]: '#9e9e9e',
-      [JobStatus.EVALUATED]: '#2196f3',
-      [JobStatus.APPLIED]: '#ff9800',
-      [JobStatus.PHONE_SCREEN]: '#9c27b0',
-      [JobStatus.TECHNICAL_INTERVIEW]: '#3f51b5',
-      [JobStatus.ONSITE]: '#00bcd4',
-      [JobStatus.OFFER]: '#4caf50',
-      [JobStatus.ACCEPTED]: '#8bc34a',
-      [JobStatus.REJECTED]: '#f44336',
-      [JobStatus.WITHDRAWN]: '#795548',
+  const getStatusColor = (status: JobStatus): string => {
+    const colors: Record<string, string> = {
+      [JobStatus.DISCOVERED]: 'gray',
+      [JobStatus.EVALUATED]: 'blue',
+      [JobStatus.APPLIED]: 'orange',
+      [JobStatus.PHONE_SCREEN]: 'violet',
+      [JobStatus.TECHNICAL_INTERVIEW]: 'indigo',
+      [JobStatus.ONSITE]: 'cyan',
+      [JobStatus.OFFER]: 'green',
+      [JobStatus.ACCEPTED]: 'lime',
+      [JobStatus.REJECTED]: 'red',
+      [JobStatus.WITHDRAWN]: 'brown',
     };
-    return colors[status] || '#9e9e9e';
+    return colors[status] || 'gray';
   };
 
-  const getStatusLabel = (status: JobStatus) => {
-    const labels: { [key: string]: string } = {
+  const getStatusLabel = (status: JobStatus): string => {
+    const labels: Record<string, string> = {
       [JobStatus.DISCOVERED]: '已发现',
       [JobStatus.EVALUATED]: '已评估',
       [JobStatus.APPLIED]: '已投递',
@@ -64,7 +66,7 @@ const KanbanView: React.FC<KanbanViewProps> = ({
     return labels[status] || status;
   };
 
-  const mainStatuses = [
+  const mainStatuses: JobStatus[] = [
     JobStatus.DISCOVERED,
     JobStatus.EVALUATED,
     JobStatus.APPLIED,
@@ -74,119 +76,137 @@ const KanbanView: React.FC<KanbanViewProps> = ({
     JobStatus.OFFER,
   ];
 
-  const groupedApplications = mainStatuses.reduce((acc, status) => {
-    acc[status] = applications.filter((app) => app.status === status);
-    return acc;
-  }, {} as { [key: string]: ApplicationRecord[] });
+  const groupedApplications = mainStatuses.reduce<Record<string, ApplicationRecord[]>>(
+    (acc, status) => {
+      acc[status] = applications.filter((app) => app.status === status);
+      return acc;
+    },
+    {}
+  );
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        gap: 2,
-        overflowX: 'auto',
-        pb: 2,
-      }}
-    >
-      {mainStatuses.map((status) => (
-        <Paper
-          key={status}
-          sx={{
-            minWidth: 280,
-            maxHeight: '70vh',
-            overflow: 'auto',
-            backgroundColor: '#f5f5f5',
-          }}
-        >
-          <Box
-            sx={{
-              p: 1,
-              backgroundColor: getStatusColor(status),
-              color: 'white',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
+    <ScrollArea>
+      <Group align="flex-start" gap="md" wrap="nowrap">
+        {mainStatuses.map((status) => (
+          <Paper
+            key={status}
+            shadow="sm"
+            radius="md"
+            withBorder
+            style={{ minWidth: 280, maxHeight: '70vh', display: 'flex', flexDirection: 'column' }}
           >
-            <Typography variant="subtitle2" fontWeight="bold">
-              {getStatusLabel(status)}
-            </Typography>
-            <Chip
-              label={groupedApplications[status]?.length || 0}
-              size="small"
-              sx={{ backgroundColor: 'rgba(255,255,255,0.3)' }}
-            />
-          </Box>
-          <Box sx={{ p: 1 }}>
-            {groupedApplications[status]?.map((app) => (
-              <Card key={app.id} sx={{ mb: 1, cursor: 'pointer' }}>
-                <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                    }}
-                  >
-                    <Box>
-                      <Typography variant="subtitle2" noWrap>
-                        {app.job_title}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary" noWrap>
-                        {app.company}
-                      </Typography>
-                    </Box>
-                    <Box>
-                      <Tooltip title="查看">
-                        <IconButton size="small" onClick={() => onView(app)}>
-                          <ViewIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="编辑">
-                        <IconButton size="small" onClick={() => onEdit(app)}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="删除">
-                        <IconButton size="small" onClick={() => onDelete(app.id)}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Box>
-                  </Box>
-                  {app.notes && (
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                        mt: 0.5,
-                      }}
-                    >
-                      {app.notes}
-                    </Typography>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-            {(!groupedApplications[status] || groupedApplications[status].length === 0) && (
-              <Box
-                sx={{
-                  p: 2,
-                  textAlign: 'center',
-                  color: 'text.secondary',
-                }}
+            {/* Column Header */}
+            <Box
+              bg={getStatusColor(status)}
+              px="sm"
+              py={8}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderTopLeftRadius: 'var(--mantine-radius-md)',
+                borderTopRightRadius: 'var(--mantine-radius-md)',
+              }}
+            >
+              <Text size="sm" fw={700} c="white">
+                {getStatusLabel(status)}
+              </Text>
+              <Badge
+                size="sm"
+                variant="white"
+                color={getStatusColor(status)}
               >
-                <Typography variant="body2">暂无申请</Typography>
-              </Box>
-            )}
-          </Box>
-        </Paper>
-      ))}
-    </Box>
+                {groupedApplications[status]?.length || 0}
+              </Badge>
+            </Box>
+
+            {/* Column Body */}
+            <ScrollArea style={{ flex: 1 }}>
+              <Stack gap="xs" p="xs">
+                {groupedApplications[status]?.length > 0 ? (
+                  groupedApplications[status].map((app) => (
+                    <Card
+                      key={app.id}
+                      shadow="xs"
+                      padding="sm"
+                      radius="sm"
+                      withBorder
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <Group justify="space-between" align="flex-start" wrap="nowrap">
+                        <Box style={{ flex: 1, minWidth: 0 }}>
+                          <Text size="sm" fw={600} truncate>
+                            {app.job_title}
+                          </Text>
+                          <Text size="xs" c="dimmed" truncate>
+                            {app.company}
+                          </Text>
+                        </Box>
+                        <Group gap={4} wrap="nowrap">
+                          <Tooltip label="查看">
+                            <ActionIcon
+                              size="sm"
+                              variant="subtle"
+                              color="blue"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onView(app);
+                              }}
+                            >
+                              <IconEye size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Tooltip label="编辑">
+                            <ActionIcon
+                              size="sm"
+                              variant="subtle"
+                              color="orange"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onEdit(app);
+                              }}
+                            >
+                              <IconEdit size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Tooltip label="删除">
+                            <ActionIcon
+                              size="sm"
+                              variant="subtle"
+                              color="red"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDelete(app.id);
+                              }}
+                            >
+                              <IconTrash size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                        </Group>
+                      </Group>
+                      {app.notes && (
+                        <Text
+                          size="xs"
+                          c="dimmed"
+                          mt={4}
+                          lineClamp={2}
+                        >
+                          {app.notes}
+                        </Text>
+                      )}
+                    </Card>
+                  ))
+                ) : (
+                  <Text size="sm" c="dimmed" ta="center" py="md">
+                    暂无申请
+                  </Text>
+                )}
+              </Stack>
+            </ScrollArea>
+          </Paper>
+        ))}
+      </Group>
+    </ScrollArea>
   );
 };
 

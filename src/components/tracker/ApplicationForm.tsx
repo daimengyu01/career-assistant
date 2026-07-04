@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Box,
-  TextField,
-  Button,
-  Grid,
-  FormControl,
-  InputLabel,
+  Stack,
+  TextInput,
   Select,
-  MenuItem,
-} from '@mui/material';
+  Textarea,
+  Button,
+  Group,
+  Grid,
+  Box,
+} from '@mantine/core';
+import { IconBriefcase, IconBuilding, IconUser, IconMail, IconCalendar, IconNotes } from '@tabler/icons-react';
 import { ApplicationRecord } from '../../stores/useTrackerStore';
 import { JobStatus } from '../../services/ai/AIServiceAdapter';
 
@@ -17,6 +18,19 @@ interface ApplicationFormProps {
   onSave: (data: any) => void;
   onCancel: () => void;
 }
+
+const STATUS_OPTIONS = [
+  { value: JobStatus.DISCOVERED, label: '已发现' },
+  { value: JobStatus.EVALUATED, label: '已评估' },
+  { value: JobStatus.APPLIED, label: '已投递' },
+  { value: JobStatus.PHONE_SCREEN, label: '电话面试' },
+  { value: JobStatus.TECHNICAL_INTERVIEW, label: '技术面试' },
+  { value: JobStatus.ONSITE, label: '现场面试' },
+  { value: JobStatus.OFFER, label: '收到Offer' },
+  { value: JobStatus.ACCEPTED, label: '已接受' },
+  { value: JobStatus.REJECTED, label: '已拒绝' },
+  { value: JobStatus.WITHDRAWN, label: '已撤回' },
+];
 
 const ApplicationForm: React.FC<ApplicationFormProps> = ({
   application,
@@ -47,109 +61,121 @@ const ApplicationForm: React.FC<ApplicationFormProps> = ({
     }
   }, [application]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | { name?: string; value: unknown }>) => {
-    const { name, value } = e.target;
+  const handleTextInputChange = (field: string) => (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     setFormData((prev) => ({
       ...prev,
-      [name as string]: value,
+      [field]: e.currentTarget.value,
     }));
+  };
+
+  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setFormData((prev) => ({
+      ...prev,
+      notes: e.currentTarget.value,
+    }));
+  };
+
+  const handleStatusChange = (value: string | null) => {
+    if (value) {
+      setFormData((prev) => ({
+        ...prev,
+        status: value as JobStatus,
+      }));
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData);
+    onSave({
+      ...formData,
+    });
   };
 
   return (
-    <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2 }}>
-      <Grid container spacing={2}>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            required
-            label="职位名称"
-            name="job_title"
-            value={formData.job_title}
-            onChange={handleChange}
-          />
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            required
-            label="公司名称"
-            name="company"
-            value={formData.company}
-            onChange={handleChange}
-          />
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <FormControl fullWidth>
-            <InputLabel>状态</InputLabel>
+    <Box component="form" onSubmit={handleSubmit}>
+      <Stack gap="md">
+        <Grid>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <TextInput
+              required
+              label="职位名称"
+              placeholder="请输入职位名称"
+              leftSection={<IconBriefcase size={16} />}
+              value={formData.job_title}
+              onChange={handleTextInputChange('job_title')}
+            />
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <TextInput
+              required
+              label="公司名称"
+              placeholder="请输入公司名称"
+              leftSection={<IconBuilding size={16} />}
+              value={formData.company}
+              onChange={handleTextInputChange('company')}
+            />
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
             <Select
-              name="status"
-              value={formData.status}
-              onChange={handleChange}
               label="状态"
-            >
-              {Object.values(JobStatus).map((status) => (
-                <MenuItem key={status} value={status}>
-                  {status}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+              placeholder="请选择状态"
+              data={STATUS_OPTIONS}
+              value={formData.status}
+              onChange={handleStatusChange}
+              allowDeselect={false}
+            />
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <TextInput
+              label="跟进日期"
+              type="date"
+              leftSection={<IconCalendar size={16} />}
+              value={formData.follow_up_date}
+              onChange={handleTextInputChange('follow_up_date')}
+            />
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <TextInput
+              label="联系人"
+              placeholder="请输入联系人"
+              leftSection={<IconUser size={16} />}
+              value={formData.contact_person}
+              onChange={handleTextInputChange('contact_person')}
+            />
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <TextInput
+              label="联系邮箱"
+              placeholder="请输入联系邮箱"
+              leftSection={<IconMail size={16} />}
+              type="email"
+              value={formData.contact_email}
+              onChange={handleTextInputChange('contact_email')}
+            />
+          </Grid.Col>
+          <Grid.Col span={12}>
+            <Textarea
+              label="备注"
+              placeholder="请输入备注信息"
+              leftSection={<IconNotes size={16} />}
+              minRows={3}
+              maxRows={6}
+              value={formData.notes}
+              onChange={handleTextareaChange}
+            />
+          </Grid.Col>
         </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            label="跟进日期"
-            name="follow_up_date"
-            type="date"
-            value={formData.follow_up_date}
-            onChange={handleChange}
-            InputLabelProps={{ shrink: true }}
-          />
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            label="联系人"
-            name="contact_person"
-            value={formData.contact_person}
-            onChange={handleChange}
-          />
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            label="联系邮箱"
-            name="contact_email"
-            type="email"
-            value={formData.contact_email}
-            onChange={handleChange}
-          />
-        </Grid>
-        <Grid item xs={12}>
-          <TextField
-            fullWidth
-            multiline
-            rows={4}
-            label="备注"
-            name="notes"
-            value={formData.notes}
-            onChange={handleChange}
-          />
-        </Grid>
-        <Grid item xs={12}>
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-            <Button onClick={onCancel}>取消</Button>
-            <Button type="submit" variant="contained">
-              {application ? '更新' : '添加'}
-            </Button>
-          </Box>
-        </Grid>
-      </Grid>
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={onCancel}>
+            取消
+          </Button>
+          <Button type="submit">
+            {application ? '更新' : '添加'}
+          </Button>
+        </Group>
+      </Stack>
     </Box>
   );
 };
