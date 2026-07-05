@@ -5,7 +5,7 @@ import {
   Textarea, NumberInput, Card, Alert, Grid, Badge, Anchor,
   Paper, ThemeIcon,
 } from '@mantine/core';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   IconArrowLeft, IconPlus, IconSparkles, IconExternalLink, IconCheck,
   IconBrain, IconChevronDown, IconChevronUp,
@@ -33,6 +33,7 @@ type FormState = {
 export default function CompanyForm() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const isEdit = Boolean(id);
   const [loading, setLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -63,8 +64,14 @@ export default function CompanyForm() {
           });
         }
       });
+    } else {
+      // 新建模式：支持从 URL ?name= 预填公司名（如职业路径中的"加入企业库"）
+      const nameFromUrl = searchParams.get('name');
+      if (nameFromUrl) {
+        setForm((prev) => ({ ...prev, name: nameFromUrl }));
+      }
     }
-  }, [id]);
+  }, [id, searchParams]);
 
   const handleAiAnalyze = async () => {
     if (!form.name.trim()) { setError('请先输入公司名称'); return; }

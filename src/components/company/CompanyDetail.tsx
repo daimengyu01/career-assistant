@@ -2,13 +2,14 @@ import { useState, useEffect } from 'react';
 import {
   Container, Title, Text, Stack, Button, Group, Card, Badge, Grid,
   NumberInput, Textarea, Alert, Tabs, Rating, Divider, Progress,
-  Anchor, ThemeIcon, SimpleGrid,
+  Anchor, ThemeIcon, SimpleGrid, Paper,
 } from '@mantine/core';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   IconArrowLeft, IconEdit, IconTrash, IconMapPin, IconCurrencyYen,
   IconSparkles, IconExternalLink, IconBrain,
   IconBuilding, IconTrendingUp, IconShieldCheck, IconTarget,
+  IconBriefcase, IconAlertTriangle, IconRoute,
 } from '@tabler/icons-react';
 import { useCompanyStore } from '../../stores/useCompanyStore';
 import Loading from '../common/Loading';
@@ -34,6 +35,10 @@ export default function CompanyDetail() {
   const [saving, setSaving] = useState(false);
   const [localCompany, setLocalCompany] = useState<Partial<Company>>({});
   const [reAnalyzing, setReAnalyzing] = useState(false);
+  const [companyJobs, setCompanyJobs] = useState<any[]>([]);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [careerPathStages, setCareerPathStages] = useState<any[]>([]);
+  const [hasCareerPath, setHasCareerPath] = useState<boolean | null>(null);
 
   const company = companies.find((c) => c.id === id);
 
@@ -57,6 +62,49 @@ export default function CompanyDetail() {
     })();
     return () => { mounted = false; };
   }, [id, company]);
+
+  // 加载该公司关联职位 & 职业路径关联阶段
+  useEffect(() => {
+    let mounted = true;
+    const cId = company?.id || localCompany.id || id;
+    const cName = company?.name || localCompany.name;
+    if (!cId) return;
+    (async () => {
+      // 评估分析 Tab：获取关联职位
+      setJobsLoading(true);
+      try {
+        const jobs = await window.electronAPI?.getCompanyJobs?.(cId);
+        if (!mounted) return;
+        setCompanyJobs(Array.isArray(jobs) ? jobs : []);
+      } catch { if (mounted) setCompanyJobs([]); }
+      finally { if (mounted) setJobsLoading(false); }
+
+      // 职业路径关联 Tab：读取持久化的 careerPath
+      try {
+        const all = await window.electronAPI?.getAssessments?.();
+        if (!mounted) return;
+        const records = (Array.isArray(all) ? all : [])
+          .filter((r: any) => r.type === 'career_path')
+          .sort((a: any, b: any) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        if (records.length > 0 && cName) {
+          setHasCareerPath(true);
+          const cp = records[0].data as any;
+          const stages = (cp.stages || []).filter((s: any) =>
+            (s.companies || []).some((c: string) =>
+              c === cName || c.includes(cName) || cName.includes(c)
+            )
+          );
+          setCareerPathStages(stages);
+        } else {
+          setHasCareerPath(false);
+          setCareerPathStages([]);
+        }
+      } catch { if (mounted) { setHasCareerPath(false); setCareerPathStages([]); } }
+    })();
+    return () => { mounted = false; };
+  }, [id, company, localCompany.id, localCompany.name]);
 
   const handleSave = async () => {
     if (!id || Object.keys(localCompany).length === 0) return;
@@ -150,6 +198,7 @@ export default function CompanyDetail() {
           <Tabs.Tab value="info">基本信息</Tabs.Tab>
           <Tabs.Tab value="ai-analysis">🤖 AI 分析</Tabs.Tab>
           <Tabs.Tab value="evaluation">评估分析</Tabs.Tab>
+          <Tabs.Tab value="career-path">职业路径关联</Tabs.Tab>
         </Tabs.List>
 
         {/* Tab: 基本信息 */}
@@ -288,17 +337,135 @@ export default function CompanyDetail() {
 
         {/* Tab: 评估分析 */}
         <Tabs.Panel value="evaluation">
-          <Card withBorder shadow="sm" radius="md" padding="lg">
-            <Stack gap="md">
-              <Title order={4}>综合评估</Title>
-              <Alert color="blue" title="建议">
-                <Text size="sm">
-                  该公司适合追求{displayCompany.stabilityScore >= 80 ? '稳定' : '成长'}发展的求职者。
-                  {displayCompany.promotionClarity >= 80 ? '晋升路径清晰，长期发展潜力良好。' : '晋升机制可能需要进一步了解。'}
-                </Text>
+          <Stack gap="md">
+            <Card withBorder shadow="sm" radius="md" padding="lg">
+              <Stack gap="md">
+                <Title order={4}>综合评估</Title>
+                <Alert color="blue" title="建议">
+                  <Text size="sm">
+                    该公司适合追求{displayCompany.stabilityScore >= 80 ? '稳定' : '成长'}发展的求职者。
+                    {displayCompany.promotionClarity >= 80 ? '晋升路径清晰，长期发展潜力良好。' : '晋升机制可能需要进一步了解。'}
+                  </Text>
+                </Alert>
+              </Stack>
+            </Card>
+
+            <Card withBorder shadow="sm" radius="md" padding="lg">
+              <Stack gap="md">
+                <Group justify="space-between">
+                  <Title order={4}>关联职位</Title>
+                  <Badge variant="light" color="grape">{companyJobs.length} 个</Badge>
+                </Group>
+                {jobsLoading ? (
+                  <Text size="sm" c="dimmed">加载中...</Text>
+                ) : companyJobs.length === 0 ? (
+                  <Alert color="gray" variant="light">
+                    <Text size="sm">该公司暂无关联职位。可在「职位扫描」中抓取职位后自动关联到该企业。</Text>
+                  </Alert>
+                ) : (
+                  <Stack gap="sm">
+                    {companyJobs.map((job: any) => (
+                      <Paper key={job.id} p="sm" radius="md" withBorder>
+                        <Group justify="space-between" align="flex-start">
+                          <div style={{ minWidth: 0 }}>
+                            <Text size="sm" fw={500} lineClamp={1}>{job.title}</Text>
+                            {job.salary && <Text size="xs" c="dimmed">{job.salary}</Text>}
+                            {job.location_city && <Text size="xs" c="dimmed">{job.location_city}</Text>}
+                          </div>
+                          {typeof job.score_numeric === 'number' ? (
+                            <Badge
+                              color={job.score_numeric >= 70 ? 'green' : job.score_numeric >= 50 ? 'yellow' : 'red'}
+                              variant="light"
+                            >
+                              评估 {job.score_numeric} 分
+                            </Badge>
+                          ) : (
+                            <Badge color="gray" variant="light">未评估</Badge>
+                          )}
+                        </Group>
+                      </Paper>
+                    ))}
+                  </Stack>
+                )}
+              </Stack>
+            </Card>
+          </Stack>
+        </Tabs.Panel>
+
+        {/* Tab: 职业路径关联 */}
+        <Tabs.Panel value="career-path">
+          <Stack gap="md">
+            {hasCareerPath === false ? (
+              <Alert color="blue" variant="light" title="暂无职业路径数据" icon={<IconRoute size={16} />}>
+                <Text size="sm">请先完成测评并生成职业路径，才能查看该公司在职业规划中的关联信息。</Text>
+                <Button size="xs" mt="sm" leftSection={<IconRoute size={14} />} onClick={() => navigate('/assessment/career-match')}>
+                  去生成职业路径
+                </Button>
               </Alert>
-            </Stack>
-          </Card>
+            ) : careerPathStages.length === 0 ? (
+              <Alert color="gray" variant="light" title="未在职业路径中关联">
+                <Text size="sm">当前职业路径中未提及「{displayCompany.name}」，该公司可能不在你的规划路径上，或可重新生成职业路径。</Text>
+              </Alert>
+            ) : (
+              <>
+                <Group gap="sm">
+                  <ThemeIcon size={36} radius="md" color="blue" variant="light"><IconRoute size={18} /></ThemeIcon>
+                  <div>
+                    <Text fw={600}>「{displayCompany.name}」在你的职业路径中</Text>
+                    <Text size="xs" c="dimmed">共出现在 {careerPathStages.length} 个阶段</Text>
+                  </div>
+                </Group>
+                {careerPathStages.map((stage, i) => (
+                  <Card key={i} withBorder shadow="sm" radius="md" padding="lg">
+                    <Stack gap="sm">
+                      <Group gap="sm">
+                        <Badge variant="light" color="blue">{stage.ageRange}</Badge>
+                        <Text fw={600}>{stage.title}</Text>
+                      </Group>
+
+                      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                        <Group gap="xs" align="flex-start">
+                          <IconBriefcase size={14} color="gray" style={{ marginTop: 2 }} />
+                          <div>
+                            <Text size="xs" c="dimmed">岗位角色</Text>
+                            <Text size="sm" fw={500}>{stage.role}</Text>
+                          </div>
+                        </Group>
+                        <Group gap="xs" align="flex-start">
+                          <IconCurrencyYen size={14} color="gray" style={{ marginTop: 2 }} />
+                          <div>
+                            <Text size="xs" c="dimmed">薪资范围</Text>
+                            <Text size="sm" fw={500}>{stage.salary}</Text>
+                          </div>
+                        </Group>
+                      </SimpleGrid>
+
+                      {Array.isArray(stage.skills) && stage.skills.length > 0 && (
+                        <Group gap={4}>
+                          <Text size="xs" c="dimmed">技能要求：</Text>
+                          {stage.skills.map((s: string, j: number) => (
+                            <Badge key={j} size="xs" variant="light">{s}</Badge>
+                          ))}
+                        </Group>
+                      )}
+
+                      {stage.warning && (
+                        <Alert color="orange" variant="light" icon={<IconAlertTriangle size={16} />}>
+                          <Text size="sm" fw={500}>陷阱提醒：{stage.warning}</Text>
+                        </Alert>
+                      )}
+
+                      {stage.description && (
+                        <Paper p="sm" radius="md" style={{ background: 'var(--mantine-color-gray-0)' }}>
+                          <Text size="sm" style={{ lineHeight: 1.7 }}>{stage.description}</Text>
+                        </Paper>
+                      )}
+                    </Stack>
+                  </Card>
+                ))}
+              </>
+            )}
+          </Stack>
         </Tabs.Panel>
       </Tabs>
     </Container>

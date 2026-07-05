@@ -32,7 +32,9 @@ import {
   IconX,
   IconListDetails,
   IconExternalLink,
+  IconBrain,
 } from '@tabler/icons-react';
+import CompanyPreviewModal from '../company/CompanyPreviewModal';
 
 interface JobItem {
   id: string;
@@ -44,6 +46,7 @@ interface JobItem {
   tags?: string[];
   source: string;
   url?: string;
+  source_url?: string;
   collectedAt?: string;
 }
 
@@ -81,6 +84,7 @@ export default function JobDiscovery() {
   const [browserUrl, setBrowserUrl] = useState('https://www.zhipin.com');
   const [extracting, setExtracting] = useState(false);
   const [previewJobs, setPreviewJobs] = useState<JobItem[]>([]);
+  const [previewJob, setPreviewJob] = useState<any>(null);
   const isMountedRef = useRef(true);
   useEffect(() => {
     isMountedRef.current = true;
@@ -99,6 +103,7 @@ export default function JobDiscovery() {
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : undefined,
     source: String(raw.source ?? 'manual'),
     url: raw.url ? String(raw.url) : raw.source_url ? String(raw.source_url) : undefined,
+    source_url: raw.source_url ? String(raw.source_url) : undefined,
     collectedAt: raw.collected_at ? String(raw.collected_at) : raw.createdAt ? String(raw.createdAt) : undefined,
   });
 
@@ -530,12 +535,39 @@ export default function JobDiscovery() {
                     >
                       投递跟踪
                     </Button>
+                    <Button
+                      variant="light"
+                      size="xs"
+                      leftSection={<IconBrain size={14} />}
+                      onClick={async () => {
+                        const jobData = { id: job.id, company: job.company, url: job.url, source_url: job.source_url };
+                        const resolved = await window.electronAPI.resolveCompanyByJob(jobData);
+                        if (!resolved.isNew && resolved.companyId) {
+                          // 已有公司，直接跳转详情
+                          navigate(`/companies/${resolved.companyId}`);
+                        } else {
+                          // 新公司，打开预览模态框
+                          setPreviewJob(jobData);
+                        }
+                      }}
+                    >
+                      AI 评估公司
+                    </Button>
                   </Group>
                 </Stack>
               </Card>
             ))}
           </SimpleGrid>
         )}
+
+        <CompanyPreviewModal
+          opened={!!previewJob}
+          onClose={() => setPreviewJob(null)}
+          job={previewJob}
+          onSaved={(id) => {
+            navigate(`/companies/${id}`);
+          }}
+        />
       </Stack>
     </Container>
   );

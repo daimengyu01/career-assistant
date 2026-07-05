@@ -284,6 +284,11 @@ export async function initDatabase() {
       "ALTER TABLE companies ADD COLUMN ai_analysis TEXT",
       "ALTER TABLE application_tracker ADD COLUMN job_title TEXT",
       "ALTER TABLE application_tracker ADD COLUMN company TEXT",
+      // 阶段3: 岗位-公司自动匹配模块新增字段
+      "ALTER TABLE companies ADD COLUMN source_job_id TEXT",
+      "ALTER TABLE companies ADD COLUMN match_confidence REAL",
+      "ALTER TABLE companies ADD COLUMN ai_workflow_log TEXT",
+      "ALTER TABLE evaluation_results ADD COLUMN company_id TEXT",
     ];
     for (const stmt of migrations) {
       try { (db as any).run(stmt); } catch { /* 列已存在，忽略 */ }

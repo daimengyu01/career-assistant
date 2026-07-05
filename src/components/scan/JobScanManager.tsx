@@ -48,7 +48,10 @@ import {
   IconTag,
   IconBriefcase,
   IconAlertCircle,
+  IconBrain,
 } from '@tabler/icons-react';
+import { useNavigate } from 'react-router-dom';
+import CompanyPreviewModal from '../company/CompanyPreviewModal';
 import { useJobScanStore, ScanConfig, JobListing } from '../../stores/useJobScanStore';
 import Loading from '../common/Loading';
 
@@ -220,11 +223,15 @@ interface JobDetailProps {
 }
 
 const JobDetail: React.FC<JobDetailProps> = ({ job, opened, onClose }) => {
+  const navigate = useNavigate();
+  const [previewJob, setPreviewJob] = useState<any>(null);
+
   if (!job) return null;
 
   const statusInfo = STATUS_MAP[job.status] ?? { label: job.status, color: 'gray' };
 
   return (
+    <>
     <Modal opened={opened} onClose={onClose} title="职位详情" size="lg" centered>
       <Stack gap="md">
         <Group justify="space-between">
@@ -253,6 +260,42 @@ const JobDetail: React.FC<JobDetailProps> = ({ job, opened, onClose }) => {
               <IconBriefcase size={16} />
               <Text size="sm">{job.salary}</Text>
             </Group>
+          )}
+        </Group>
+
+        {/* 岗位-公司联动入口 */}
+        <Group gap="xs">
+          {job.company_id ? (
+            <Button
+              variant="light"
+              size="xs"
+              leftSection={<IconBrain size={14} />}
+              onClick={() => navigate(`/companies/${job.company_id}`)}
+            >
+              查看企业评估
+            </Button>
+          ) : (
+            <Button
+              variant="light"
+              size="xs"
+              leftSection={<IconBrain size={14} />}
+              onClick={async () => {
+                if (!job.company) return;
+                const jobData = { id: job.id, company: job.company, url: job.source_url, source_url: job.source_url };
+                try {
+                  const resolved = await window.electronAPI.resolveCompanyByJob(jobData);
+                  if (!resolved.isNew && resolved.companyId) {
+                    navigate(`/companies/${resolved.companyId}`);
+                  } else {
+                    setPreviewJob(jobData);
+                  }
+                } catch (err) {
+                  console.error('Failed to resolve company by job:', err);
+                }
+              }}
+            >
+              AI 识别公司
+            </Button>
           )}
         </Group>
 
@@ -328,6 +371,18 @@ const JobDetail: React.FC<JobDetailProps> = ({ job, opened, onClose }) => {
         </Group>
       </Stack>
     </Modal>
+
+    <CompanyPreviewModal
+      opened={!!previewJob}
+      onClose={() => setPreviewJob(null)}
+      job={previewJob}
+      onSaved={(id) => {
+        setPreviewJob(null);
+        onClose();
+        navigate(`/companies/${id}`);
+      }}
+    />
+    </>
   );
 };
 

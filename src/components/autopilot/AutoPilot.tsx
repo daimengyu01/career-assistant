@@ -144,6 +144,14 @@ export default function AutoPilot() {
       ap.updateStep('search', { status: 'running' });
       ap.addLog({ stepId: 'search', type: 'info', title: '开始智能搜索岗位...' });
 
+      // 检查是否配置了真实搜索源
+      const settings = await window.electronAPI.getSettings();
+      const hasFirecrawl = !!(settings as any)?.firecrawlApiKey;
+      const hasSearchSource = ((settings as any)?.searchSources || []).some((s: any) => s.config?.apiKey);
+      if (!hasFirecrawl && !hasSearchSource) {
+        ap.addLog({ stepId: 'search', type: 'warning', title: '未配置真实搜索源（Firecrawl/Bing/SerpApi），将使用 AI 生成参考性岗位。建议在设置中配置真实搜索源获取最新招聘信息。' });
+      }
+
       ap.addLog({ stepId: 'search', type: 'ai_call', title: '调用 AI 生成搜索关键词', toolName: 'ai:suggestSearchQueries', prompt: `专业: ${pp.major}, 技能: ${(pp.skills || []).join(',')}, 兴趣: ${(pp.interests || []).join(',')}` });
       const queries = await window.electronAPI.suggestSearchQueries(pp);
       if (!pipelineRef.current) return;
@@ -160,7 +168,7 @@ export default function AutoPilot() {
             // 显示前3个岗位的来源
             for (const r of results.slice(0, 3)) {
               const rj = r as any;
-              const sourceLabel = rj.source === 'firecrawl' ? 'Firecrawl' : rj.source === 'ai_search' ? 'AI搜索' : rj.source || '未知';
+              const sourceLabel = rj.source === 'firecrawl' ? 'Firecrawl真实搜索' : rj.source === 'ai_generated_example' ? 'AI参考岗位' : rj.source === 'ai_search' ? 'AI参考岗位' : rj.source || '未知';
               ap.addLog({ stepId: 'search', type: 'info', title: `  → ${rj.title} @ ${rj.company} [来源: ${sourceLabel}]`, detail: rj.url || '' });
             }
           }
@@ -246,6 +254,15 @@ export default function AutoPilot() {
             },
           });
           companiesAnalyzed++;
+          // 回写 company_id 到职位，修复断链
+          const newCompanyId = `company-${Date.now()}-${companiesAnalyzed}`;
+          if (job.id) {
+            try {
+              await window.electronAPI.linkToJob(job.id, newCompanyId);
+            } catch {
+              // 回写失败不阻断主流程
+            }
+          }
           const urlInfo = a.url ? ` [官网: ${a.url}]` : '';
           ap.addLog({ stepId: 'company', type: 'success', title: `${a.name || job.company} 分析完成${urlInfo}`, detail: a.url || undefined });
         } catch (e: any) {

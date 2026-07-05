@@ -1,12 +1,15 @@
 import { ipcMain, shell } from 'electron';
 import path from 'path';
 import fs from 'fs';
+import { createRequire } from 'module';
 import {
   queryOne,
   executeRun,
   queryAll,
   persist,
 } from '../db';
+
+const require = createRequire(__filename);
 
 // 动态 import pdfjs-dist（避免构建时顶层 await 问题）
 let pdfjsLib: any = null;
@@ -17,10 +20,18 @@ async function getPdfjsLib() {
     } catch {
       pdfjsLib = await import('pdfjs-dist');
     }
-    // Electron 主进程不支持 Web Worker，彻底禁用 worker
-    // 设置 workerSrc 为空字符串，防止尝试加载 worker 文件
-    if (pdfjsLib.GlobalWorkerOptions) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+    // Electron 主进程不支持 Web Worker，需要设置 workerSrc 为真实文件路径
+    // pdfjs v4 在 fake worker 路径下仍需通过 import(workerSrc) 加载 worker 模块
+    if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      let workerPath: string;
+      try {
+        workerPath = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+      } catch {
+        // 回退：从 pdfjs-dist package.json 目录拼接
+        const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+        workerPath = path.join(pkgDir, 'legacy/build/pdf.worker.mjs');
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = workerPath;
     }
   }
   return pdfjsLib;
@@ -35,9 +46,6 @@ async function extractPdfFromBuffer(buf: Buffer | Uint8Array) {
     data,
     isEvalSupported: false,
     disableJavaScript: true,
-    workerPort: null,
-    useWorkerFetch: false,
-    isOffscreenCanvasSupported: false,
   }).promise;
   let text = '';
   try {

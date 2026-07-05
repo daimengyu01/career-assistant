@@ -302,17 +302,24 @@ export function registerCrawlerHandlers() {
   });
 }
 
-/** AI 智能搜索岗位（当没有搜索源时的方案） */
+/** AI 智能搜索岗位（当没有搜索源时的方案）
+ * 注意：AI 生成的岗位是基于行业趋势的参考性方向，非实时招聘信息。
+ * 建议用户配置 Firecrawl/Bing 等真实搜索源获取最新招聘信息。
+ */
 async function aiSearchJobs(query: string) {
   const provider = getActiveProvider();
-  const prompt = `你是一个中国招聘市场专家。请根据搜索词"${query}"，列出中国真实企业目前正在招聘的20个岗位。
+  const prompt = `你是一个中国就业市场分析专家。请根据搜索词"${query}"，生成10个基于行业趋势的参考性岗位方向。
+
+注意：这些岗位是基于行业趋势分析的参考性信息，用于帮助用户了解就业方向，而非实时招聘信息。
 
 要求：
-1. 必须是真实存在的中国公司（如华为、腾讯、字节跳动、美团、京东、小米、OPPO、vivo、顺丰、万科、碧桂园、海天味业、伊利、蒙牛、农夫山泉等）
+1. 推荐真实存在的中国公司（如华为、腾讯、字节跳动、美团、京东、小米、OPPO、vivo、顺丰、万科、碧桂园、海天味业、伊利、蒙牛、农夫山泉等）
 2. 岗位必须与搜索词"${query}"高度相关
-3. 覆盖不同城市（深圳、广州、上海、北京、杭州、成都、武汉、南京、南宁等）
-4. 覆盖不同规模企业（世界500强、大型民企、中型企业、创业公司）
-5. 薪资要合理真实
+3. 覆盖不同城市（深圳、广州、上海、北京、杭州、成都、武汉、南京等）
+4. 覆盖不同规模企业（世界500强、大型民企、中型企业）
+5. 薪资要符合市场行情
+6. 岗位描述要详细（100-150字），包含主要职责和任职要求
+7. 如果确信公司官网 URL 存在则提供，否则留空
 
 请返回纯JSON数组（不要markdown代码块）：
 [
@@ -321,14 +328,16 @@ async function aiSearchJobs(query: string) {
     "company": "公司名称",
     "location_city": "工作城市",
     "salary": "薪资范围",
-    "description": "岗位描述（30字内）"
+    "description": "岗位描述（100-150字，包含主要职责和任职要求）",
+    "requirements": "任职要求简述（50字内）",
+    "url": "公司官网URL（确信存在才填，否则空字符串）"
   }
 ]
 
 只返回JSON数组，不要其他文字。`;
 
   const response = await callChatCompletions(provider, [
-    { role: 'system', content: '你是招聘专家，只返回JSON数组。' },
+    { role: 'system', content: '你是就业市场分析专家，只返回JSON数组。' },
     { role: 'user', content: prompt },
   ]);
 
@@ -348,7 +357,7 @@ async function aiSearchJobs(query: string) {
     throw new Error('AI 搜索结果解析失败，请重试');
   }
 
-  // 直接保存到数据库
+  // 直接保存到数据库，标记为 AI 参考岗位
   const savedJobs = jobs.map((item: any, index: number) => ({
     id: `ai-${Date.now()}-${index}`,
     title: item.title || '未命名职位',
@@ -356,15 +365,15 @@ async function aiSearchJobs(query: string) {
     location_city: item.location_city || item.location || '',
     salary: item.salary || '',
     description: item.description || '',
-    source: 'ai_search',
-    url: '',
+    source: 'ai_generated_example',
+    url: item.url || '',
     collectedAt: new Date().toISOString(),
   }));
 
   // 批量保存到数据库
   runInTransaction(() => {
     for (const job of savedJobs) {
-      insertJobListing(job, 'ai_search');
+      insertJobListing(job, 'ai_generated_example');
     }
   });
   persist();

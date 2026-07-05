@@ -47,10 +47,14 @@ import {
   IconTag,
   IconBrain,
   IconMessageQuestion,
+  IconBriefcase,
+  IconBuilding,
+  IconArrowLeft,
 } from '@tabler/icons-react';
 import { useInterviewStore } from '../../stores/useInterviewStore';
 import { useUserStore } from '../../stores/useUserStore';
 import type { InterviewStory, InterviewQuestion } from '../../services/ai/AIServiceAdapter';
+import ChatDialog from './ChatDialog';
 
 /* ============================
    常量
@@ -448,10 +452,19 @@ const StoryCard: React.FC<StoryCardProps> = ({
    问题表单组件
    ============================ */
 
+interface JobOption {
+  id: string;
+  title: string;
+  company: string;
+  description?: string;
+}
+
 interface QuestionFormProps {
   opened: boolean;
   onClose: () => void;
   initialValues?: InterviewQuestion | null;
+  jobListings: JobOption[];
+  defaultJobListingId?: string;
   onSubmit: (values: Omit<InterviewQuestion, 'id' | 'created_at' | 'suggested_story_id' | 'user_answer' | 'ai_feedback'>) => void;
 }
 
@@ -459,6 +472,8 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
   opened,
   onClose,
   initialValues,
+  jobListings,
+  defaultJobListingId,
   onSubmit,
 }) => {
   const form = useForm({
@@ -472,6 +487,14 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
     },
   });
 
+  // 职位下拉选项
+  const jobOptions = useMemo(() => {
+    return jobListings.map((j) => ({
+      value: j.id,
+      label: `${j.title} · ${j.company}`,
+    }));
+  }, [jobListings]);
+
   useEffect(() => {
     if (opened) {
       if (initialValues) {
@@ -481,10 +504,15 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
           job_listing_id: initialValues.job_listing_id || '',
         });
       } else {
-        form.reset();
+        // 新建时默认带入当前选中的职位
+        form.setValues({
+          question_text: '',
+          question_type: 'behavioral',
+          job_listing_id: defaultJobListingId || '',
+        });
       }
     }
-  }, [opened, initialValues]);
+  }, [opened, initialValues, defaultJobListingId]);
 
   const handleSubmit = (values: typeof form.values) => {
     onSubmit({
@@ -504,6 +532,17 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
     >
       <form onSubmit={form.onSubmit(handleSubmit)}>
         <Stack gap="md">
+          <Select
+            label="关联职位"
+            description="选择该问题对应的职位，留空表示通用问题"
+            placeholder="通用问题（不关联职位）"
+            data={jobOptions}
+            value={form.values.job_listing_id || null}
+            onChange={(value) => form.setFieldValue('job_listing_id', value || '')}
+            searchable
+            clearable
+          />
+
           <Textarea
             label="面试问题"
             placeholder="请输入面试问题..."
@@ -541,6 +580,9 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
 interface QuestionCardProps {
   question: InterviewQuestion;
   linkedStory: InterviewStory | undefined;
+  jobTitle: string;
+  company: string;
+  jobDescription?: string;
   onEdit: (question: InterviewQuestion) => void;
   onDelete: (id: string) => void;
   onLinkStory: (question: InterviewQuestion) => void;
@@ -550,12 +592,16 @@ interface QuestionCardProps {
 const QuestionCard: React.FC<QuestionCardProps> = ({
   question,
   linkedStory,
+  jobTitle,
+  company,
+  jobDescription,
   onEdit,
   onDelete,
   onLinkStory,
   onUnlinkStory,
 }) => {
   const [deleteConfirmOpened, { open: openDeleteConfirm, close: closeDeleteConfirm }] = useDisclosure(false);
+  const [chatOpened, { toggle: toggleChat, close: closeChat }] = useDisclosure(false);
 
   return (
     <>
@@ -569,6 +615,16 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
             >
               {QUESTION_TYPE_LABELS[question.question_type]}
             </Badge>
+            {question.user_answer && (
+              <Badge color="green" variant="light" size="sm">
+                已回答
+              </Badge>
+            )}
+            {question.ai_feedback && (
+              <Badge color="violet" variant="light" size="sm">
+                已点评
+              </Badge>
+            )}
           </Group>
           <Menu shadow="md" width={200}>
             <Menu.Target>
@@ -615,7 +671,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
         </Text>
 
         {linkedStory && (
-          <Paper p="xs" radius="sm" bg="blue.0" withBorder>
+          <Paper p="xs" radius="sm" bg="blue.0" withBorder mb="sm">
             <Group gap="xs">
               <IconStar size={14} color="var(--mantine-color-yellow-6)" />
               <Text size="xs" fw={500} c="blue.8">
@@ -624,6 +680,31 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
             </Group>
           </Paper>
         )}
+
+        {/* AI 对话展开区 */}
+        <Stack gap="xs">
+          <Button
+            variant="subtle"
+            color="violet"
+            size="xs"
+            leftSection={<IconBrain size={14} />}
+            onClick={toggleChat}
+            fullWidth
+            justify="flex-start"
+          >
+            {chatOpened ? '收起 AI 对话' : 'AI 对话（练习回答 / 获取点评）'}
+          </Button>
+
+          {chatOpened && (
+            <ChatDialog
+              jobTitle={jobTitle}
+              company={company}
+              jobDescription={jobDescription}
+              question={question.question_text}
+              questionId={question.id}
+            />
+          )}
+        </Stack>
       </Card>
 
       {/* 删除确认弹窗 */}
@@ -645,6 +726,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
               color="red"
               onClick={() => {
                 onDelete(question.id);
+                closeChat();
                 closeDeleteConfirm();
               }}
             >
@@ -810,12 +892,32 @@ const InterviewPrep: React.FC = () => {
   const [storySearchQuery, setStorySearchQuery] = useState('');
   const [questionSearchQuery, setQuestionSearchQuery] = useState('');
 
+  // 职位列表与问题 Tab 两级视图
+  // selectedJobScope: undefined = 第一级（职位卡片网格），null = 通用问题，string = 具体职位ID
+  const [jobListings, setJobListings] = useState<JobOption[]>([]);
+  const [selectedJobScope, setSelectedJobScope] = useState<string | null | undefined>(undefined);
+
   // 初始化加载
   useEffect(() => {
     const init = async () => {
       setLoading(true);
       try {
         await loadFromBackend();
+        // 加载职位列表用于问题关联
+        if (window.electronAPI?.getJobListings) {
+          try {
+            const jobs = await window.electronAPI.getJobListings();
+            const mapped: JobOption[] = (jobs || []).map((j: any) => ({
+              id: String(j.id),
+              title: j.title || '未知职位',
+              company: j.company || '未知公司',
+              description: j.description || j.requirements || '',
+            }));
+            setJobListings(mapped);
+          } catch (err) {
+            console.error('加载职位列表失败:', err);
+          }
+        }
       } catch (err) {
         console.error('加载面试数据失败:', err);
       } finally {
@@ -844,15 +946,55 @@ const InterviewPrep: React.FC = () => {
     );
   }, [filteredStories, storySearchQuery]);
 
+  // 每个职位下的问题数统计（含通用问题）
+  const questionCountByJob = useMemo(() => {
+    const map = new Map<string, number>();
+    questions.forEach((q) => {
+      const key = q.job_listing_id || '__general__';
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return map;
+  }, [questions]);
+
+  const generalQuestionCount = questionCountByJob.get('__general__') || 0;
+
+  // 当前选中的职位对象
+  const selectedJob = useMemo<JobOption | null>(() => {
+    if (!selectedJobScope) return null;
+    return jobListings.find((j) => j.id === selectedJobScope) || null;
+  }, [selectedJobScope, jobListings]);
+
+  // 第二级显示的问题列表（按职位范围 + 类型 + 搜索过滤）
   const displayQuestions = useMemo(() => {
-    if (!questionSearchQuery.trim()) return filteredQuestions;
-    const q = questionSearchQuery.toLowerCase();
-    return filteredQuestions.filter(
-      (question) =>
-        question.question_text.toLowerCase().includes(q) ||
-        question.question_type.toLowerCase().includes(q)
-    );
-  }, [filteredQuestions, questionSearchQuery]);
+    // 1. 确定基础列表（按职位范围）
+    let base: InterviewQuestion[];
+    if (selectedJobScope === null) {
+      // 通用问题：job_listing_id 为空
+      base = questions.filter((q) => !q.job_listing_id);
+    } else if (selectedJobScope) {
+      // 具体职位：使用 store 过滤结果（已按 job_listing_id 过滤）
+      base = filteredQuestions;
+    } else {
+      // 第一级（职位网格），不展示问题列表
+      base = filteredQuestions;
+    }
+
+    // 2. 类型过滤（通用问题分支需要本地过滤；具体职位分支 store 已过滤，重复过滤无副作用）
+    if (questionFilters.question_type) {
+      base = base.filter((q) => q.question_type === questionFilters.question_type);
+    }
+
+    // 3. 搜索过滤
+    if (questionSearchQuery.trim()) {
+      const q = questionSearchQuery.toLowerCase();
+      base = base.filter(
+        (question) =>
+          question.question_text.toLowerCase().includes(q) ||
+          question.question_type.toLowerCase().includes(q)
+      );
+    }
+    return base;
+  }, [filteredQuestions, questionSearchQuery, selectedJobScope, questions, questionFilters.question_type]);
 
   // 获取问题关联的故事
   const getLinkedStoryForQuestion = useCallback(
@@ -1031,20 +1173,46 @@ const InterviewPrep: React.FC = () => {
   const handleGenerateQuestions = async () => {
     setGeneratingQuestions(true);
     try {
+      // 根据当前选中的职位范围确定真实数据
+      let jobTitle = '通用岗位';
+      let company = '目标公司';
+      let jobDescription = '';
+      let targetJobId = '';
+
+      if (selectedJobScope) {
+        const job = jobListings.find((j) => j.id === selectedJobScope);
+        if (job) {
+          jobTitle = job.title;
+          company = job.company;
+          jobDescription = job.description || '';
+          targetJobId = job.id;
+        }
+      }
+
       if (window.electronAPI?.generateInterviewQuestions) {
         const newQuestions = await window.electronAPI.generateInterviewQuestions({
-          jobTitle: '目标岗位',
-          company: '目标公司',
-          jobDescription: '',
+          jobTitle,
+          company,
+          jobDescription,
         });
         if (Array.isArray(newQuestions) && newQuestions.length > 0) {
           newQuestions.forEach((q) => {
-            addQuestion(q as Omit<InterviewQuestion, 'id' | 'created_at'>);
+            const item = q as Omit<InterviewQuestion, 'id' | 'created_at'>;
+            addQuestion({
+              ...item,
+              job_listing_id: targetJobId,
+            });
           });
           notifications.show({
             title: 'AI生成成功',
-            message: `已生成 ${newQuestions.length} 个面试问题`,
+            message: `已针对「${jobTitle}」生成 ${newQuestions.length} 个面试问题`,
             color: 'green',
+          });
+        } else {
+          notifications.show({
+            title: '未生成问题',
+            message: 'AI 未返回有效问题，请重试',
+            color: 'yellow',
           });
         }
       } else {
@@ -1066,6 +1234,28 @@ const InterviewPrep: React.FC = () => {
     }
   };
 
+  // ---- 问题 Tab 两级视图导航 ----
+
+  // 进入某职位的问题列表（jobId 为 null 表示通用问题）
+  const handleSelectJob = (jobId: string | null) => {
+    setSelectedJobScope(jobId);
+    if (jobId) {
+      // 通过 setQuestionFilters 按职位筛选（store 已支持 job_listing_id）
+      setQuestionFilters({ job_listing_id: jobId, question_type: '' });
+    } else {
+      // 通用问题：清除职位过滤，使用本地过滤匹配 job_listing_id 为空的问题
+      setQuestionFilters({ job_listing_id: '', question_type: '' });
+    }
+    setQuestionSearchQuery('');
+  };
+
+  // 返回职位卡片网格
+  const handleBackToJobs = () => {
+    setSelectedJobScope(undefined);
+    clearQuestionFilters();
+    setQuestionSearchQuery('');
+  };
+
   // ---- 筛选操作 ----
 
   const handleStoryCompetencyFilter = (competency: string | null) => {
@@ -1077,11 +1267,8 @@ const InterviewPrep: React.FC = () => {
   };
 
   const handleQuestionTypeFilter = (type: string | null) => {
-    if (type) {
-      setQuestionFilters({ question_type: type });
-    } else {
-      clearQuestionFilters();
-    }
+    // 仅更新类型筛选，保留当前职位筛选（job_listing_id）
+    setQuestionFilters({ question_type: type || '' });
   };
 
   // ---- 加载中 ----
@@ -1277,101 +1464,247 @@ const InterviewPrep: React.FC = () => {
             </Stack>
           </Tabs.Panel>
 
-          {/* 面试问题 Tab */}
+          {/* 面试问题 Tab（两级视图） */}
           <Tabs.Panel value="questions" pt="md">
             <Stack gap="md">
-              {/* 操作栏 */}
-              <Group justify="space-between">
-                <Group>
-                  <TextInput
-                    placeholder="搜索问题..."
-                    leftSection={<IconSearch size={16} />}
-                    value={questionSearchQuery}
-                    onChange={(e) => setQuestionSearchQuery(e.currentTarget.value)}
-                    w={260}
-                  />
-                  <Select
-                    placeholder="按类型筛选"
-                    data={QUESTION_TYPE_OPTIONS}
-                    value={questionFilters.question_type || null}
-                    onChange={handleQuestionTypeFilter}
-                    clearable
-                    leftSection={<IconFilter size={16} />}
-                    w={200}
-                  />
-                </Group>
-                <Group>
-                  <Button
-                    variant="light"
-                    color="violet"
-                    leftSection={<IconSparkles size={16} />}
-                    onClick={handleGenerateQuestions}
-                    loading={generatingQuestions}
-                  >
-                    AI生成问题
-                  </Button>
-                  <Button
-                    leftSection={<IconPlus size={16} />}
-                    onClick={handleAddQuestion}
-                  >
-                    添加问题
-                  </Button>
-                </Group>
-              </Group>
+              {selectedJobScope === undefined ? (
+                /* ============ 第一级：职位卡片网格 ============ */
+                <>
+                  <Group justify="space-between">
+                    <Box>
+                      <Text fw={600} size="md">
+                        选择职位查看面试问题
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        点击职位卡片进入该职位的问题列表，或查看通用问题
+                      </Text>
+                    </Box>
+                    <Button
+                      leftSection={<IconPlus size={16} />}
+                      onClick={handleAddQuestion}
+                    >
+                      添加问题
+                    </Button>
+                  </Group>
 
-              <Divider />
+                  <Divider />
 
-              {/* 问题列表 */}
-              {displayQuestions.length === 0 ? (
-                <Center py="xl">
-                  <Stack align="center" gap="md">
-                    <IconQuestionMark
-                      size={48}
-                      color="var(--mantine-color-dimmed)"
-                      stroke={1}
-                    />
-                    <Text c="dimmed" size="lg">
-                      {questions.length === 0 ? '还没有面试问题' : '没有匹配的问题'}
-                    </Text>
-                    <Text c="dimmed" size="sm">
-                      {questions.length === 0
-                        ? '点击「添加问题」创建你的面试问题库，或使用AI生成'
-                        : '尝试调整筛选条件'}
-                    </Text>
-                    {questions.length === 0 && (
-                      <Group>
-                        <Button
-                          variant="light"
-                          leftSection={<IconSparkles size={16} />}
-                          onClick={handleGenerateQuestions}
-                          loading={generatingQuestions}
-                        >
-                          AI生成问题
-                        </Button>
-                        <Button
-                          leftSection={<IconPlus size={16} />}
-                          onClick={handleAddQuestion}
-                        >
-                          添加问题
-                        </Button>
-                      </Group>
-                    )}
-                  </Stack>
-                </Center>
+                  {jobListings.length === 0 && generalQuestionCount === 0 ? (
+                    <Center py="xl">
+                      <Stack align="center" gap="md">
+                        <IconBriefcase size={48} color="var(--mantine-color-dimmed)" stroke={1} />
+                        <Text c="dimmed" size="lg">
+                          暂无职位与问题
+                        </Text>
+                        <Text c="dimmed" size="sm">
+                          请先在「职位扫描」中导入职位，或直接添加通用面试问题
+                        </Text>
+                        <Group>
+                          <Button
+                            variant="light"
+                            leftSection={<IconPlus size={16} />}
+                            onClick={handleAddQuestion}
+                          >
+                            添加通用问题
+                          </Button>
+                        </Group>
+                      </Stack>
+                    </Center>
+                  ) : (
+                    <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
+                      {/* 通用问题卡片 */}
+                      <Card
+                        shadow="sm"
+                        padding="lg"
+                        radius="md"
+                        withBorder
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => handleSelectJob(null)}
+                        className="job-question-card"
+                      >
+                        <Group justify="space-between" mb="xs">
+                          <IconQuestionMark size={22} color="var(--mantine-color-blue-6)" />
+                          <Badge color="gray" variant="light">
+                            {generalQuestionCount} 题
+                          </Badge>
+                        </Group>
+                        <Text fw={600} size="md" mb={4}>
+                          通用问题
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          不关联具体职位的通用面试问题
+                        </Text>
+                      </Card>
+
+                      {/* 各职位卡片 */}
+                      {jobListings.map((job) => {
+                        const count = questionCountByJob.get(job.id) || 0;
+                        return (
+                          <Card
+                            key={job.id}
+                            shadow="sm"
+                            padding="lg"
+                            radius="md"
+                            withBorder
+                            style={{ cursor: 'pointer' }}
+                            onClick={() => handleSelectJob(job.id)}
+                            className="job-question-card"
+                          >
+                            <Group justify="space-between" mb="xs">
+                              <IconBriefcase size={22} color="var(--mantine-color-teal-6)" />
+                              <Badge color="blue" variant="light">
+                                {count} 题
+                              </Badge>
+                            </Group>
+                            <Text fw={600} size="md" mb={4} lineClamp={1}>
+                              {job.title}
+                            </Text>
+                            <Group gap={4}>
+                              <IconBuilding size={14} color="var(--mantine-color-dimmed)" />
+                              <Text size="xs" c="dimmed" lineClamp={1}>
+                                {job.company}
+                              </Text>
+                            </Group>
+                          </Card>
+                        );
+                      })}
+                    </SimpleGrid>
+                  )}
+                </>
               ) : (
-                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-                  {displayQuestions.map((question) => (
-                    <QuestionCard
-                      key={question.id}
-                      question={question}
-                      linkedStory={getLinkedStoryForQuestion(question)}
-                      onEdit={handleEditQuestion}
-                      onDelete={handleDeleteQuestion}
-                      onLinkStory={handleLinkQuestionToStory}
-                      onUnlinkStory={handleUnlinkStory}
+                /* ============ 第二级：职位问题列表 ============ */
+                <>
+                  {/* 顶部导航 */}
+                  <Group justify="space-between">
+                    <Group>
+                      <Button
+                        variant="subtle"
+                        leftSection={<IconArrowLeft size={16} />}
+                        onClick={handleBackToJobs}
+                      >
+                        返回职位列表
+                      </Button>
+                      <Divider orientation="vertical" />
+                      <Group gap="xs">
+                        {selectedJobScope ? (
+                          <IconBriefcase size={20} color="var(--mantine-color-teal-6)" />
+                        ) : (
+                          <IconQuestionMark size={20} color="var(--mantine-color-blue-6)" />
+                        )}
+                        <Box>
+                          <Text fw={600} size="md">
+                            {selectedJobScope ? selectedJob?.title || '职位问题' : '通用问题'}
+                          </Text>
+                          {selectedJobScope ? (
+                            <Text size="xs" c="dimmed">
+                              {selectedJob?.company}
+                            </Text>
+                          ) : (
+                            <Text size="xs" c="dimmed">
+                              不关联具体职位
+                            </Text>
+                          )}
+                        </Box>
+                      </Group>
+                    </Group>
+                    <Group>
+                      <Button
+                        variant="light"
+                        color="violet"
+                        leftSection={<IconSparkles size={16} />}
+                        onClick={handleGenerateQuestions}
+                        loading={generatingQuestions}
+                      >
+                        AI生成针对该职位的问题
+                      </Button>
+                      <Button
+                        leftSection={<IconPlus size={16} />}
+                        onClick={handleAddQuestion}
+                      >
+                        添加问题
+                      </Button>
+                    </Group>
+                  </Group>
+
+                  <Divider />
+
+                  {/* 筛选栏 */}
+                  <Group>
+                    <TextInput
+                      placeholder="搜索问题..."
+                      leftSection={<IconSearch size={16} />}
+                      value={questionSearchQuery}
+                      onChange={(e) => setQuestionSearchQuery(e.currentTarget.value)}
+                      w={260}
                     />
-                  ))}
-                </SimpleGrid>
+                    <Select
+                      placeholder="按类型筛选"
+                      data={QUESTION_TYPE_OPTIONS}
+                      value={questionFilters.question_type || null}
+                      onChange={handleQuestionTypeFilter}
+                      clearable
+                      leftSection={<IconFilter size={16} />}
+                      w={200}
+                    />
+                  </Group>
+
+                  {/* 问题列表 */}
+                  {displayQuestions.length === 0 ? (
+                    <Center py="xl">
+                      <Stack align="center" gap="md">
+                        <IconQuestionMark
+                          size={48}
+                          color="var(--mantine-color-dimmed)"
+                          stroke={1}
+                        />
+                        <Text c="dimmed" size="lg">
+                          该职位下还没有面试问题
+                        </Text>
+                        <Text c="dimmed" size="sm">
+                          点击「AI生成针对该职位的问题」一键生成，或手动添加
+                        </Text>
+                        <Group>
+                          <Button
+                            variant="light"
+                            color="violet"
+                            leftSection={<IconSparkles size={16} />}
+                            onClick={handleGenerateQuestions}
+                            loading={generatingQuestions}
+                          >
+                            AI生成问题
+                          </Button>
+                          <Button
+                            leftSection={<IconPlus size={16} />}
+                            onClick={handleAddQuestion}
+                          >
+                            添加问题
+                          </Button>
+                        </Group>
+                      </Stack>
+                    </Center>
+                  ) : (
+                    <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+                      {displayQuestions.map((question) => (
+                        <QuestionCard
+                          key={question.id}
+                          question={question}
+                          linkedStory={getLinkedStoryForQuestion(question)}
+                          jobTitle={
+                            selectedJobScope ? selectedJob?.title || '目标岗位' : '通用岗位'
+                          }
+                          company={
+                            selectedJobScope ? selectedJob?.company || '目标公司' : '通用'
+                          }
+                          jobDescription={selectedJobScope ? selectedJob?.description : undefined}
+                          onEdit={handleEditQuestion}
+                          onDelete={handleDeleteQuestion}
+                          onLinkStory={handleLinkQuestionToStory}
+                          onUnlinkStory={handleUnlinkStory}
+                        />
+                      ))}
+                    </SimpleGrid>
+                  )}
+                </>
               )}
             </Stack>
           </Tabs.Panel>
@@ -1393,6 +1726,8 @@ const InterviewPrep: React.FC = () => {
         opened={questionFormOpened}
         onClose={closeQuestionForm}
         initialValues={editingQuestion}
+        jobListings={jobListings}
+        defaultJobListingId={typeof selectedJobScope === 'string' ? selectedJobScope : ''}
         onSubmit={handleSubmitQuestion}
       />
 

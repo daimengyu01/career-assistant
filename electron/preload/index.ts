@@ -18,6 +18,11 @@ export interface ElectronAPI {
   deleteCompany: (id: string) => Promise<void>;
   autoEvaluateCompany: (companyId: string) => Promise<{ success: boolean; scores: Record<string, number>; reasons: string[] }>;
   aiAnalyzeCompany: (companyName: string) => Promise<{ success: boolean; data: unknown }>;
+  // 岗位-公司自动匹配
+  resolveCompanyByJob: (job: { company?: string; id?: string; url?: string; source_url?: string }) => Promise<{ companyId: string | null; isNew: boolean; matchConfidence: number; suggestedName: string }>;
+  aiAnalyzeAndPreviewCompany: (name: string, sourceUrl?: string) => Promise<{ success: boolean; analysis: Record<string, unknown>; workflowLog: Array<{ step: string; detail: string; timestamp: string }>; sourceUrl: string }>;
+  linkToJob: (jobId: string, companyId: string) => Promise<{ success: boolean }>;
+  getCompanyJobs: (companyId: string) => Promise<unknown[]>;
 
   // Crawler / Data sources
   importData: (format: string, data: unknown) => Promise<{ success: boolean; count: number }>;
@@ -150,6 +155,10 @@ const electronAPI: ElectronAPI = {
   deleteCompany: (id) => ipcRenderer.invoke('company:delete', id),
   autoEvaluateCompany: (companyId) => ipcRenderer.invoke('company:autoEvaluate', companyId),
   aiAnalyzeCompany: (companyName) => ipcRenderer.invoke('company:aiAnalyze', companyName),
+  resolveCompanyByJob: (job) => ipcRenderer.invoke('company:resolveByJob', job),
+  aiAnalyzeAndPreviewCompany: (name, sourceUrl) => ipcRenderer.invoke('company:aiAnalyzeAndPreview', name, sourceUrl),
+  linkToJob: (jobId, companyId) => ipcRenderer.invoke('company:linkToJob', jobId, companyId),
+  getCompanyJobs: (companyId) => ipcRenderer.invoke('company:getJobs', companyId),
 
   importData: (format, data) => ipcRenderer.invoke('crawler:import', format, data),
   getDataSources: () => ipcRenderer.invoke('crawler:getSources'),

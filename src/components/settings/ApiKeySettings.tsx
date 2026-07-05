@@ -18,6 +18,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { IconArrowLeft, IconRobot, IconCheck, IconPlus, IconTrash, IconBolt, IconAlertTriangle, IconInfoCircle, IconFlame, IconRefresh } from '@tabler/icons-react';
 import { reopenDisclaimer } from '../common/DisclaimerDialog';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 
 interface AiProvider {
   id: string;
@@ -176,10 +177,10 @@ const ApiKeySettings: React.FC = () => {
   };
 
   const removeProvider = (id: string) => {
-    setProviders((prev) => prev.filter((p) => p.id !== id));
-    // 在 updater 外处理 activeProviderId，避免在 setState 回调中调用另一个 setState
+    const remaining = providers.filter((p) => p.id !== id);
+    setProviders(remaining);
+    // 基于剩余列表计算新的 activeProviderId，避免闭包陈旧值
     if (activeProviderId === id) {
-      const remaining = providers.filter((p) => p.id !== id);
       setActiveProviderId(remaining[0]?.id || '');
     }
     if (visionProviderId === id) {
@@ -224,6 +225,8 @@ const ApiKeySettings: React.FC = () => {
         await window.electronAPI.firecrawlSaveConfig({ apiKey: fcApiKey, endpoint: fcEndpoint });
       }
       setSaved(true);
+      // 同步 Zustand store，确保其他依赖 useSettingsStore 的组件看到最新数据
+      await useSettingsStore.getState().loadFromBackend();
       if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
       savedTimerRef.current = setTimeout(() => setSaved(false), 3000);
     } catch (err) {

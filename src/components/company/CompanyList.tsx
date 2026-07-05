@@ -27,6 +27,7 @@ export default function CompanyList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [jobCounts, setJobCounts] = useState<Record<string, number>>({});
   const itemsPerPage = 9;
 
   useEffect(() => {
@@ -44,6 +45,23 @@ export default function CompanyList() {
     })();
     return () => { mounted = false; };
   }, [setCompanies]);
+
+  // 异步加载每家公司的关联职位数
+  useEffect(() => {
+    let mounted = true;
+    if (!window.electronAPI?.getCompanyJobs || companies.length === 0) return;
+    (async () => {
+      const counts: Record<string, number> = {};
+      await Promise.all(companies.map(async (c) => {
+        try {
+          const jobs = await window.electronAPI.getCompanyJobs(c.id);
+          counts[c.id] = Array.isArray(jobs) ? jobs.length : 0;
+        } catch { counts[c.id] = 0; }
+      }));
+      if (mounted) setJobCounts(counts);
+    })();
+    return () => { mounted = false; };
+  }, [companies]);
 
   const filtered = useMemo(() =>
     companies.filter(c => {
@@ -117,6 +135,9 @@ export default function CompanyList() {
                       <Badge color={company.scale === 'large' ? 'blue' : company.scale === 'medium' ? 'yellow' : 'gray'} variant="light" size="sm">
                         {company.scale === 'large' ? '大型' : company.scale === 'medium' ? '中型' : '初创'}
                       </Badge>
+                      {(company.source === 'autopilot' || company.source === 'ai_analysis') && (
+                        <Badge color="violet" variant="light" size="sm">AI 自动识别</Badge>
+                      )}
                       <Text size="sm" c="dimmed">{company.industry} · {company.location.city}</Text>
                     </Group>
 
@@ -142,6 +163,10 @@ export default function CompanyList() {
                       <div>
                         <Text size="xs" c="dimmed">晋升清晰度</Text>
                         <Text fw={500} size="sm">{company.promotionClarity} 分</Text>
+                      </div>
+                      <div>
+                        <Text size="xs" c="dimmed">关联职位</Text>
+                        <Badge color="grape" variant="light">{jobCounts[company.id] ?? '...'} 个</Badge>
                       </div>
                       {company.aiAnalysis?.growth_potential != null && (
                         <div>

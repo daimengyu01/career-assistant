@@ -1,17 +1,19 @@
 import { useState, useEffect } from 'react';
 import {
   Container, Title, Text, Stack, Card, Badge, Group, Timeline, Alert,
-  Button, Textarea, Loader, ThemeIcon, Divider, SimpleGrid, Paper,
+  Button, Textarea, Loader, ThemeIcon, Divider, SimpleGrid, Paper, Anchor,
 } from '@mantine/core';
 import {
   IconBriefcase, IconTrendingUp, IconStar, IconTarget, IconSchool,
   IconSend, IconAlertTriangle, IconRobot,
   IconClock, IconCurrency, IconBuilding, IconUsers, IconBrain,
-  IconRoute, IconSparkles, IconX,
+  IconRoute, IconSparkles, IconX, IconPlus,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../stores/useUserStore';
 import { useAssessmentStore } from '../../stores/useAssessmentStore';
+import { useCompanyStore } from '../../stores/useCompanyStore';
+import { v4 as uuidv4 } from 'uuid';
 import AIActivityLog from '../common/AIActivityLog';
 import type { AILogEntry } from '../common/AIActivityLog';
 import { createLogEntry } from '../common/AIActivityLog';
@@ -42,11 +44,13 @@ export default function CareerPathVisualization() {
   const navigate = useNavigate();
   const profile = useUserStore((s) => s.profile);
   const assessmentResults = useAssessmentStore((s) => s.results);
+  const companies = useCompanyStore((s) => s.companies);
 
   const [careerPath, setCareerPath] = useState<CareerPath | null>(null);
   const [loading, setLoading] = useState(false);
   const [logs, setLogs] = useState<AILogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loadedFromBackend, setLoadedFromBackend] = useState(false);
 
   // 每个阶段的用户提问状态
   const [questions, setQuestions] = useState<Record<number, string>>({});
@@ -155,15 +159,30 @@ ${resumeText ? `- 简历摘要：${resumeText.slice(0, 500)}` : ''}
       }
 
       const data = JSON.parse(jsonStr);
-      setCareerPath({
+      const builtCareerPath: CareerPath = {
         currentAge: age,
         currentRole: data.currentRole || '求职者',
         stages: data.stages || [],
         scamWarnings: data.scamWarnings || [],
         overallAdvice: data.overallAdvice || '',
-      });
+      };
+      setCareerPath(builtCareerPath);
 
       addLog(createLogEntry('success', `职业路径生成完成：${data.stages?.length || 0} 个阶段，${data.scamWarnings?.length || 0} 条风险提示`));
+
+      // 持久化到后端，下次进入可直接读取
+      try {
+        await window.electronAPI.saveAssessment({
+          id: uuidv4(),
+          userId: 'default',
+          type: 'career_path',
+          data: builtCareerPath,
+          createdAt: new Date().toISOString(),
+        });
+        addLog(createLogEntry('info', '职业路径已保存，下次进入可直接查看'));
+      } catch (saveErr: any) {
+        console.warn('保存职业路径失败:', saveErr);
+      }
 
     } catch (err: any) {
       setError(`生成失败：${err.message || err}`);
@@ -201,12 +220,37 @@ ${resumeText ? `- 简历摘要：${resumeText.slice(0, 500)}` : ''}
     }
   };
 
-  // 自动加载
+  // 加载时优先从后端读取已保存的职业路径
   useEffect(() => {
-    if (profile && !careerPath && !loading) {
+    let mounted = true;
+    (async () => {
+      try {
+        const all = await window.electronAPI?.getAssessments?.();
+        if (!mounted) return;
+        const records = (Array.isArray(all) ? all : [])
+          .filter((r: any) => r.type === 'career_path')
+          .sort((a: any, b: any) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        if (records.length > 0) {
+          setCareerPath(records[0].data as unknown as CareerPath);
+          addLog(createLogEntry('info', '已从历史记录加载职业路径'));
+        }
+      } catch (err) {
+        console.warn('加载职业路径失败:', err);
+      } finally {
+        if (mounted) setLoadedFromBackend(true);
+      }
+    })();
+    return () => { mounted = false; };
+  }, []);
+
+  // 后端无数据时，若已有个人档案则自动生成
+  useEffect(() => {
+    if (loadedFromBackend && profile && !careerPath && !loading) {
       generateCareerPath();
     }
-  }, [profile]);
+  }, [loadedFromBackend, profile]);
 
   const stageColors = ['blue', 'cyan', 'teal', 'green', 'lime', 'yellow', 'orange', 'red'];
   const stageIcons = [
@@ -219,6 +263,43 @@ ${resumeText ? `- 简历摘要：${resumeText.slice(0, 500)}` : ''}
     <IconUsers size={14} />,
     <IconBrain size={14} />,
   ];
+
+  // 渲染公司名：匹配企业库的可跳转到企业详情，未匹配的可一键加入企业库
+  const renderCompanyTag = (companyName: string) => {
+    const matched = companies.find(
+      (c) =>
+        c.name === companyName ||
+        c.name.includes(companyName) ||
+        companyName.includes(c.name)
+    );
+    if (matched) {
+      return (
+        <Anchor
+          key={companyName}
+          size="sm"
+          fw={500}
+          onClick={() => navigate(`/companies/${matched.id}`)}
+          style={{ cursor: 'pointer' }}
+        >
+          {companyName}
+        </Anchor>
+      );
+    }
+    return (
+      <Group key={companyName} gap={4} align="center" wrap="nowrap">
+        <Text size="sm" fw={500}>{companyName}</Text>
+        <Button
+          size="compact-xs"
+          variant="light"
+          color="gray"
+          leftSection={<IconPlus size={12} />}
+          onClick={() => navigate(`/companies/new?name=${encodeURIComponent(companyName)}`)}
+        >
+          加入企业库
+        </Button>
+      </Group>
+    );
+  };
 
   return (
     <Container size="lg" py="xl">
@@ -351,11 +432,13 @@ ${resumeText ? `- 简历摘要：${resumeText.slice(0, 500)}` : ''}
                             <Text size="sm" fw={500}>{stage.salary}</Text>
                           </div>
                         </Group>
-                        <Group gap="xs">
-                          <IconBuilding size={14} color="gray" />
+                        <Group gap="xs" align="flex-start">
+                          <IconBuilding size={14} color="gray" style={{ marginTop: 2, flexShrink: 0 }} />
                           <div>
                             <Text size="xs" c="dimmed">目标公司</Text>
-                            <Text size="sm" fw={500}>{stage.companies.join('、')}</Text>
+                            <Group gap={6} mt={2} align="center">
+                              {stage.companies.map((c) => renderCompanyTag(c))}
+                            </Group>
                           </div>
                         </Group>
                         <Group gap="xs">

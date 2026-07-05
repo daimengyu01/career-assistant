@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
 import { persist, queryAll, queryOne, executeRun } from '../db/index';
 import { callChatCompletions, getActiveProvider } from './ai';
+import { normalizeCompanyName, isSameCompany } from '../utils/companyName';
 
 const safeJsonParse = <T>(s: string | null | undefined, fb: T): T => {
   if (!s) return fb;
@@ -276,6 +277,126 @@ export function registerCompanyHandlers() {
       return { success: true, data: parsed };
     } catch (err) {
       console.error('company:aiAnalyze error:', err);
+      throw err;
+    }
+  });
+
+  // ===== 岗位-公司自动匹配模块 =====
+
+  // 根据职位信息解析公司：先本地模糊匹配，未命中则返回"新公司"标记
+  ipcMain.handle('company:resolveByJob', async (_event, job: { company?: string; id?: string; url?: string; source_url?: string }) => {
+    try {
+      const companyName = (job.company || '').trim();
+      if (!companyName) {
+        return { companyId: null, isNew: true, suggestedName: '', matchConfidence: 0 };
+      }
+
+      // 1. 精确匹配
+      const exact = queryOne('SELECT id, name FROM companies WHERE name = ?', [companyName]);
+      if (exact) {
+        return { companyId: exact.id, isNew: false, matchConfidence: 1.0, suggestedName: companyName };
+      }
+
+      // 2. 模糊匹配：加载所有公司，用归一化工具匹配
+      const allCompanies = queryAll('SELECT id, name FROM companies', []);
+      for (const c of allCompanies) {
+        if (isSameCompany(companyName, c.name as string)) {
+          return { companyId: c.id, isNew: false, matchConfidence: 0.85, suggestedName: companyName };
+        }
+      }
+
+      // 3. 未命中，返回"新公司"标记
+      return { companyId: null, isNew: true, suggestedName: companyName, matchConfidence: 0 };
+    } catch (err) {
+      console.error('company:resolveByJob error:', err);
+      throw err;
+    }
+  });
+
+  // AI 分析公司并预览（不保存，等用户确认）
+  ipcMain.handle('company:aiAnalyzeAndPreview', async (_event, name: string, sourceUrl?: string) => {
+    try {
+      const provider = getActiveProvider();
+      const workflowLog: Array<{ step: string; detail: string; timestamp: string }> = [];
+      const now = () => new Date().toISOString();
+
+      workflowLog.push({ step: '开始 AI 分析', detail: `公司名: ${name}`, timestamp: now() });
+
+      const systemMsg = '你是中国企业信息分析专家，擅长根据公司名推断其基本信息、行业地位和发展前景。必须只返回 JSON 对象，不要任何额外文字。';
+      const userMsg = `请分析"${name}"这家公司，返回以下JSON结构：
+{
+  "name": "公司全称",
+  "industry": "所属行业",
+  "scale": "规模(small/medium/large/huge)",
+  "funding_stage": "融资阶段",
+  "headquarters": "总部城市",
+  "description": "公司简介(50-100字)",
+  "tags": ["标签1", "标签2"],
+  "scores": {
+    "stability": 0到100,
+    "growth_potential": 0到100,
+    "culture_fit": 0到100,
+    "promotion_clarity": 0到100
+  },
+  "strengths": ["优势1", "优势2"],
+  "weaknesses": ["风险1", "风险2"],
+  "recommendations": ["建议1", "建议2"]
+}
+要求：评分基于公开信息合理推断，只返回JSON对象。`;
+
+      workflowLog.push({ step: '调用 AI 分析', detail: `Provider: ${provider.name}, Model: ${provider.model}`, timestamp: now() });
+
+      const response = await callChatCompletions(provider, [
+        { role: 'system', content: systemMsg },
+        { role: 'user', content: userMsg },
+      ]);
+
+      workflowLog.push({ step: 'AI 响应 received', detail: `内容长度: ${response.content?.length || 0}`, timestamp: now() });
+
+      let jsonStr = (response.content || '').trim();
+      const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (m) jsonStr = m[1].trim();
+      const firstBrace = jsonStr.indexOf('{');
+      const lastBrace = jsonStr.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        jsonStr = jsonStr.slice(firstBrace, lastBrace + 1);
+      }
+
+      let analysis: Record<string, unknown>;
+      try {
+        analysis = JSON.parse(jsonStr);
+      } catch {
+        throw new Error('AI 返回格式异常，无法解析为公司信息。');
+      }
+
+      workflowLog.push({ step: '分析完成', detail: `行业: ${analysis.industry}, 规模: ${analysis.scale}`, timestamp: now() });
+
+      return { success: true, analysis, workflowLog, sourceUrl: sourceUrl || '' };
+    } catch (err) {
+      console.error('company:aiAnalyzeAndPreview error:', err);
+      throw err;
+    }
+  });
+
+  // 回写 company_id 到 job_listings
+  ipcMain.handle('company:linkToJob', async (_event, jobId: string, companyId: string) => {
+    try {
+      executeRun('UPDATE job_listings SET company_id = ? WHERE id = ?', [companyId, jobId]);
+      persist();
+      return { success: true };
+    } catch (err) {
+      console.error('company:linkToJob error:', err);
+      throw err;
+    }
+  });
+
+  // 获取公司下的所有职位（通过 company_id 关联）
+  ipcMain.handle('company:getJobs', async (_event, companyId: string) => {
+    try {
+      const rows = queryAll('SELECT * FROM job_listings WHERE company_id = ? ORDER BY collected_at DESC', [companyId]);
+      return rows;
+    } catch (err) {
+      console.error('company:getJobs error:', err);
       throw err;
     }
   });
