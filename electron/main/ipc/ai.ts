@@ -456,24 +456,34 @@ ${jobDescription ? `相关职位描述：${jobDescription}` : ''}
 
 请返回纯JSON格式（不要markdown代码块）：
 {
+  "name": "公司全称",
   "industry": "所属行业",
   "size": "公司规模（如：1000-5000人）",
+  "scale": "startup/medium/large",
+  "city": "所在城市",
+  "url": "公司官网URL（如有）",
+  "fundingStage": "融资阶段（如：D轮/已上市）",
+  "stabilityScore": 0-100的稳定性分数,
+  "promotionClarity": 0-100的晋升清晰度分数,
   "strengths": ["公司优势1", "优势2", "优势3"],
   "weaknesses": ["公司劣势/风险1", "劣势2"],
   "culture_fit": 0-100的文化匹配度分数,
   "growth_potential": 0-100的成长潜力分数,
-  "recommendations": ["给求职者的建议1", "建议2"]
+  "recommendations": ["给求职者的建议1", "建议2"],
+  "tags": ["标签1", "标签2", "标签3"],
+  "description": "公司简介（50-100字）"
 }
 
 要求：
-1. 基于该公司的真实公开信息分析
+1. 基于该公司的真实公开信息分析，尽可能提供官网URL
 2. 评估要客观公正，不要过度美化
 3. strengths和weaknesses各至少2条
 4. recommendations要具体可操作
-5. 只返回JSON`;
+5. tags要能概括公司特点
+6. 只返回JSON`;
 
       const response = await callChatCompletions(provider, [
-        { role: 'system', content: '你是企业分析专家，只返回JSON格式的分析结果。' },
+        { role: 'system', content: '你是企业分析专家，只返回JSON格式的分析结果。尽可能提供真实的公司官网URL。' },
         { role: 'user', content: prompt },
       ]);
 

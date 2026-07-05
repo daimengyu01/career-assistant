@@ -242,19 +242,31 @@ export default function AutoPilot() {
           const a = analysis as any;
           await useCompanyStore.getState().addCompany({
             id: `company-${Date.now()}-${companiesAnalyzed}`,
-            name: job.company,
+            name: a.name || job.company,
             industry: a.industry || '未知',
-            scale: 'large',
-            location: { city: job.location_city || '未知' },
-            stabilityScore: a.growth_potential || 50,
-            promotionClarity: a.culture_fit || 50,
-            tags: [...(a.strengths || []).slice(0, 3)],
-            description: `优势：${(a.strengths || []).join('、')}。劣势：${(a.weaknesses || []).join('、')}`,
-            source: 'ai_analysis',
+            scale: (['startup', 'medium', 'large'].includes(a.scale) ? a.scale : 'large') as any,
+            fundingStage: a.fundingStage || undefined,
+            location: { city: a.city || job.location_city || '未知' },
+            stabilityScore: typeof a.stabilityScore === 'number' ? a.stabilityScore : (a.growth_potential || 50),
+            promotionClarity: typeof a.promotionClarity === 'number' ? a.promotionClarity : (a.culture_fit || 50),
+            tags: Array.isArray(a.tags) ? a.tags.slice(0, 5) : (a.strengths || []).slice(0, 3),
+            description: a.description || `优势：${(a.strengths || []).join('、')}。劣势：${(a.weaknesses || []).join('、')}`,
+            source: 'autopilot',
             createdAt: new Date().toISOString(),
+            url: a.url || undefined,
+            aiAnalysis: {
+              strengths: a.strengths || [],
+              weaknesses: a.weaknesses || [],
+              culture_fit: a.culture_fit || 0,
+              growth_potential: a.growth_potential || 0,
+              recommendations: a.recommendations || [],
+              size: a.size || '',
+              analyzedAt: new Date().toISOString(),
+            },
           });
           companiesAnalyzed++;
-          ap.addLog({ stepId: 'company', type: 'success', title: `${job.company} 分析完成` });
+          const urlInfo = a.url ? ` [官网: ${a.url}]` : '';
+          ap.addLog({ stepId: 'company', type: 'success', title: `${a.name || job.company} 分析完成${urlInfo}`, detail: a.url || undefined });
         } catch (e: any) {
           ap.addLog({ stepId: 'company', type: 'error', title: `${job.company} 分析失败: ${e.message || e}` });
         }
