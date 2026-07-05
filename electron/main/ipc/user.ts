@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { persist, queryOne, executeRun } from '../db/index';
+import { persist, queryOne, queryAll, executeRun } from '../db/index';
 import path from 'path';
 
 // 动态 import pdfjs-dist（避免构建时顶层 await 问题）
@@ -223,7 +223,6 @@ export function registerUserHandlers() {
   // 获取所有简历列表
   ipcMain.handle('user:getAllResumes', async (_event, userId: string = 'default') => {
     try {
-      const { queryAll } = require('../db/index');
       const rows = queryAll(
         'SELECT * FROM resumes WHERE user_id = ? ORDER BY created_at DESC',
         [userId]
