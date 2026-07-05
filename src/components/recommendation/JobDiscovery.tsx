@@ -33,6 +33,7 @@ import {
   IconListDetails,
   IconExternalLink,
   IconBrain,
+  IconSettings,
 } from '@tabler/icons-react';
 import CompanyPreviewModal from '../company/CompanyPreviewModal';
 
@@ -77,6 +78,7 @@ export default function JobDiscovery() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [industry, setIndustry] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export default function JobDiscovery() {
   const handleRefresh = async () => {
     setError(null);
     setInfo(null);
+    setSearchError(null);
     if (!online) {
       setInfo('联网模式已关闭，仅刷新本地已保存的职位。');
       await loadJobs();
@@ -154,7 +157,9 @@ export default function JobDiscovery() {
     } catch (err) {
       const msg = (err as Error).message || '';
       if (!isMountedRef.current) return;
-      if (msg.includes('未配置') || msg.includes('搜索源')) {
+      if ((err as any).code === 'NO_REAL_SEARCH_SOURCE') {
+        setSearchError('NO_REAL_SEARCH_SOURCE');
+      } else if (msg.includes('未配置') || msg.includes('搜索源')) {
         setError('未配置搜索源，请先在数据源管理中配置。');
       } else {
         setError('搜索失败：' + msg);
@@ -320,6 +325,33 @@ export default function JobDiscovery() {
         {info && (
           <Alert color="blue" title="提示">
             {info}
+          </Alert>
+        )}
+
+        {searchError === 'NO_REAL_SEARCH_SOURCE' && (
+          <Alert color="orange" icon={<IconAlertTriangle size={18} />} title="未配置真实搜索源，无法获取最新招聘信息">
+            <Stack gap="sm">
+              <Text size="sm">
+                当前未配置 Firecrawl / Bing / SerApi 等真实搜索源，联网搜索无法获取最新招聘信息。你可以：
+              </Text>
+              <Group gap="sm">
+                <Button
+                  leftSection={<IconSettings size={16} />}
+                  onClick={() => navigate('/settings')}
+                >
+                  去配置 Firecrawl
+                </Button>
+                <Button
+                  variant="light"
+                  leftSection={<IconWorld size={16} />}
+                  onClick={() => {
+                    void window.electronAPI?.openJobBrowser?.('https://www.zhipin.com');
+                  }}
+                >
+                  打开招聘网站抓取
+                </Button>
+              </Group>
+            </Stack>
           </Alert>
         )}
 

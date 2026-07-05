@@ -120,7 +120,7 @@ export default function CompanyPreviewModal({ opened, onClose, job, onSaved }: C
     setError(null);
     try {
       const a = analysis as any;
-      const matchedIndustry = INDUSTRIES.includes(a.industry) ? a.industry : a.industry ? '其他' : '其他';
+      const matchedIndustry = INDUSTRIES.includes(a.industry) ? a.industry : (a.industry || '其他');
       const scaleMap: Record<string, Company['scale']> = {
         startup: 'startup',
         medium: 'medium',

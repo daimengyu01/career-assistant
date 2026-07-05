@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export type StepId = 'parse' | 'search' | 'evaluate' | 'company' | 'track' | 'resume' | 'interview';
-export type StepStatus = 'idle' | 'running' | 'done' | 'error';
+export type StepStatus = 'idle' | 'running' | 'done' | 'error' | 'blocked';
 
 export interface LogEntry {
   id: string;

@@ -176,15 +176,36 @@ const ApiKeySettings: React.FC = () => {
     setProviders((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
 
-  const removeProvider = (id: string) => {
-    const remaining = providers.filter((p) => p.id !== id);
-    setProviders(remaining);
-    // 基于剩余列表计算新的 activeProviderId，避免闭包陈旧值
-    if (activeProviderId === id) {
-      setActiveProviderId(remaining[0]?.id || '');
+  // 即时持久化辅助函数：双写 settings + aiProviders，同步 Zustand store
+  const persistProviders = async (list: AiProvider[], activeId: string, visionId: string) => {
+    const payload = { aiProviders: list, activeProviderId: activeId, visionProviderId: visionId };
+    if (window.electronAPI?.saveSettings) {
+      await window.electronAPI.saveSettings(payload);
     }
-    if (visionProviderId === id) {
-      setVisionProviderId('');
+    if (window.electronAPI?.saveAIProviders) {
+      await window.electronAPI.saveAIProviders(list, activeId);
+    }
+    await useSettingsStore.getState().loadFromBackend();
+  };
+
+  const removeProvider = async (id: string) => {
+    const remaining = providers.filter((p) => p.id !== id);
+    const newActive = activeProviderId === id ? (remaining[0]?.id || '') : activeProviderId;
+    const newVision = visionProviderId === id ? '' : visionProviderId;
+    setProviders(remaining);
+    setActiveProviderId(newActive);
+    setVisionProviderId(newVision);
+    // 即时持久化，确保 electron-store 与 React state 同步
+    setSaving(true);
+    try {
+      await persistProviders(remaining, newActive, newVision);
+      setSaved(true);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setError('删除后保存失败：' + (err as Error).message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -303,7 +324,18 @@ const ApiKeySettings: React.FC = () => {
             placeholder="请选择活跃提供商"
             data={providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
             value={activeProviderId || undefined}
-            onChange={(val) => val && setActiveProviderId(val)}
+            onChange={async (val) => {
+              if (!val) return;
+              setActiveProviderId(val);
+              try {
+                await persistProviders(providers, val, visionProviderId);
+                setSaved(true);
+                if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+                savedTimerRef.current = setTimeout(() => setSaved(false), 3000);
+              } catch (err) {
+                setError('切换活跃提供商失败：' + (err as Error).message);
+              }
+            }}
           />
 
           <Select
@@ -313,7 +345,18 @@ const ApiKeySettings: React.FC = () => {
               .filter((p) => p.supportsVision)
               .map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
             value={visionProviderId || undefined}
-            onChange={(val) => val && setVisionProviderId(val)}
+            onChange={async (val) => {
+              const newVision = val || '';
+              setVisionProviderId(newVision);
+              try {
+                await persistProviders(providers, activeProviderId, newVision);
+                setSaved(true);
+                if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+                savedTimerRef.current = setTimeout(() => setSaved(false), 3000);
+              } catch (err) {
+                setError('切换视觉模型失败：' + (err as Error).message);
+              }
+            }}
             clearable
           />
 
@@ -354,7 +397,18 @@ const ApiKeySettings: React.FC = () => {
                   <Group gap="sm" align="center">
                     <Switch
                       checked={activeProviderId === p.id}
-                      onChange={(e) => e.currentTarget.checked && setActiveProviderId(p.id)}
+                      onChange={async (e) => {
+                        if (!e.currentTarget.checked) return;
+                        setActiveProviderId(p.id);
+                        try {
+                          await persistProviders(providers, p.id, visionProviderId);
+                          setSaved(true);
+                          if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+                          savedTimerRef.current = setTimeout(() => setSaved(false), 3000);
+                        } catch (err) {
+                          setError('切换活跃提供商失败：' + (err as Error).message);
+                        }
+                      }}
                       label={activeProviderId === p.id ? '活跃中' : '设为活跃'}
                     />
                     <BadgeStatic label={`#${index + 1}`} />

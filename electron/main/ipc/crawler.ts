@@ -45,6 +45,24 @@ function insertJobListing(record: Record<string, unknown>, fallbackSource: strin
   return id;
 }
 
+// 共享 JSON 解析函数：剥离 ```json 代码块，提取 JSON 数组或对象
+function parseJobsJson(content: string): any[] {
+  let jsonStr = (content || '').trim();
+  const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (m) jsonStr = m[1].trim();
+  // 提取第一个 [ 到最后一个 ]，兼容模型在数组外添加解释文字
+  const firstBracket = jsonStr.indexOf('[');
+  const lastBracket = jsonStr.lastIndexOf(']');
+  if (firstBracket >= 0 && lastBracket > firstBracket) {
+    jsonStr = jsonStr.slice(firstBracket, lastBracket + 1);
+  }
+  const parsed = JSON.parse(jsonStr);
+  if (!Array.isArray(parsed)) {
+    throw new Error('AI 返回的不是数组');
+  }
+  return parsed;
+}
+
 // 搜索结果类型定义
 interface BingResult { name: string; url: string; snippet: string; }
 interface SerpApiResult { title: string; company_name: string; location: string; link: string; description: string; }
@@ -86,7 +104,7 @@ export function registerCrawlerHandlers() {
     return source;
   });
 
-  ipcMain.handle('crawler:searchJobs', async (_event, query: string) => {
+  ipcMain.handle('crawler:searchJobs', async (_event, query: string, options?: { allowAiFallback?: boolean }) => {
     // 优先检查 Firecrawl 是否配置
     const fcApiKey = store.store.firecrawlApiKey;
     if (fcApiKey) {
@@ -95,9 +113,14 @@ export function registerCrawlerHandlers() {
 
     const source = getEnabledSearchSource();
 
-    // 没有配置搜索源时，用AI智能生成匹配岗位
+    // 没有配置搜索源时，抛出结构化错误引导用户配置
     if (!source) {
-      return aiSearchJobs(query);
+      if (options?.allowAiFallback) {
+        return aiSearchJobs(query);
+      }
+      const err = new Error('未配置真实搜索源（Firecrawl/Bing/SerpApi），无法获取最新招聘信息。请在设置中配置搜索源，或使用"打开招聘网站抓取"功能。');
+      (err as any).code = 'NO_REAL_SEARCH_SOURCE';
+      throw err;
     }
 
     if (source.type === 'bing') {
@@ -114,8 +137,10 @@ export function registerCrawlerHandlers() {
       if (fcKey) {
         return searchWithFirecrawl(query);
       }
-      // Firecrawl 未配置 API Key，回退到 AI 搜索
-      return aiSearchJobs(query);
+      // Firecrawl 未配置 API Key
+      const err = new Error('Firecrawl 搜索源已配置但未设置 API Key，请在设置中完善。');
+      (err as any).code = 'NO_REAL_SEARCH_SOURCE';
+      throw err;
     }
 
     throw new Error(`不支持的搜索源类型: ${source.type}`);
@@ -270,24 +295,12 @@ export function registerCrawlerHandlers() {
       ] },
     ]);
 
-    // 容错解析 JSON：剥离 ```json 代码块
-    let jsonStr = (response.content || '').trim();
-    const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (m) jsonStr = m[1].trim();
-    // 提取第一个 [ 到最后一个 ]，兼容模型在数组外添加解释文字
-    const firstBracket = jsonStr.indexOf('[');
-    const lastBracket = jsonStr.lastIndexOf(']');
-    if (firstBracket >= 0 && lastBracket > firstBracket) {
-      jsonStr = jsonStr.slice(firstBracket, lastBracket + 1);
-    }
+    // 容错解析 JSON：使用共享 parseJobsJson
     let jobs: unknown[];
     try {
-      jobs = JSON.parse(jsonStr);
+      jobs = parseJobsJson(response.content || '');
     } catch {
       throw new Error('视觉模型返回格式异常，无法解析为职位列表。请重试。');
-    }
-    if (!Array.isArray(jobs)) {
-      throw new Error('AI 返回的不是数组');
     }
     return { success: true, jobs, count: jobs.length, source: pageUrl };
   });
@@ -341,18 +354,9 @@ async function aiSearchJobs(query: string) {
     { role: 'user', content: prompt },
   ]);
 
-  let jsonStr = (response.content || '').trim();
-  const m = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (m) jsonStr = m[1].trim();
-  const firstBracket = jsonStr.indexOf('[');
-  const lastBracket = jsonStr.lastIndexOf(']');
-  if (firstBracket >= 0 && lastBracket > firstBracket) {
-    jsonStr = jsonStr.slice(firstBracket, lastBracket + 1);
-  }
-
   let jobs: any[];
   try {
-    jobs = JSON.parse(jsonStr);
+    jobs = parseJobsJson(response.content || '');
   } catch {
     throw new Error('AI 搜索结果解析失败，请重试');
   }
@@ -381,12 +385,15 @@ async function aiSearchJobs(query: string) {
   return savedJobs;
 }
 
-/** 使用 Firecrawl 搜索职位 */
+/** 使用 Firecrawl 搜索职位，并通过 AI 结构化结果 */
 async function searchWithFirecrawl(query: string) {
   const apiKey = store.store.firecrawlApiKey;
   if (!apiKey) throw new Error('未配置 Firecrawl API Key');
 
   const endpoint = store.store.firecrawlEndpoint || 'https://api.firecrawl.dev';
+
+  // 优化搜索词：聚焦中国主流招聘网站
+  const searchQuery = `${query} 招聘 site:zhipin.com OR site:liepin.com OR site:51job.com`;
 
   // 使用 Firecrawl Search API
   const response = await fetchWithTimeout(`${endpoint}/v1/search`, {
@@ -396,7 +403,7 @@ async function searchWithFirecrawl(query: string) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      query: `${query} 招聘`,
+      query: searchQuery,
       limit: 10,
       scrapeOptions: { formats: ['markdown'] },
     }),
@@ -408,14 +415,63 @@ async function searchWithFirecrawl(query: string) {
   }
 
   const data = await response.json() as { data?: any[]; success?: boolean };
-  const results = (data.data || []).map((item: any, index: number) => ({
+  const rawResults = data.data || [];
+
+  // 将 Firecrawl 返回的 markdown 拼接后调用 AI 结构化为职位数组
+  const combinedMarkdown = rawResults
+    .map((item: any, i: number) => `--- 结果${i + 1} ---\n标题: ${item.title || item.metadata?.title || ''}\nURL: ${item.url || item.metadata?.sourceURL || ''}\n内容:\n${(item.markdown || item.content || '').slice(0, 800)}`)
+    .join('\n\n');
+
+  if (!combinedMarkdown.trim()) {
+    return [];
+  }
+
+  const provider = getActiveProvider();
+  const structPrompt = `你是一个招聘信息提取专家。以下是通过 Firecrawl 搜索到的网页内容，请从中提取职位信息并结构化。
+
+搜索内容：
+${combinedMarkdown}
+
+要求：
+1. 只提取明确的职位条目，过滤导航、广告等无关内容
+2. 每个职位包含：title(职位名称)、company(公司名)、location_city(工作城市)、salary(薪资，如 15-25k，没有则空字符串)、description(职位简述，100字内)、url(链接，从来源URL中取)
+3. 如果内容中没有明确的职位信息，返回空数组 []
+4. 只返回 JSON 数组，不要 markdown 代码块，不要其他文字
+
+格式：
+[{"title":"前端开发","company":"某科技公司","location_city":"深圳","salary":"15-25k","description":"负责...","url":"https://..."}]`;
+
+  let jobs: any[];
+  try {
+    const aiResponse = await callChatCompletions(provider, [
+      { role: 'system', content: '你是招聘信息提取专家，只返回JSON数组。' },
+      { role: 'user', content: structPrompt },
+    ]);
+    jobs = parseJobsJson(aiResponse.content || '');
+  } catch {
+    // AI 结构化失败时回退到简单提取
+    console.warn('Firecrawl AI 结构化失败，回退到简单提取');
+    return rawResults.map((item: any, index: number) => ({
+      id: `firecrawl-${Date.now()}-${index}`,
+      title: item.title || item.metadata?.title || '未知职位',
+      company: extractCompanyFromTitle(item.title || item.metadata?.title || ''),
+      location_city: '',
+      salary: '',
+      description: (item.markdown || item.content || '').slice(0, 300),
+      url: item.url || item.metadata?.sourceURL || '',
+      source: 'firecrawl',
+      collectedAt: new Date().toISOString(),
+    }));
+  }
+
+  const results = jobs.map((item: any, index: number) => ({
     id: `firecrawl-${Date.now()}-${index}`,
-    title: item.title || item.metadata?.title || '未知职位',
-    company: extractCompanyFromTitle(item.title || item.metadata?.title || ''),
-    location_city: '',
-    salary: '',
-    description: (item.markdown || item.content || '').slice(0, 300),
-    url: item.url || item.metadata?.sourceURL || '',
+    title: item.title || '未命名职位',
+    company: item.company || '未知公司',
+    location_city: item.location_city || item.location || '',
+    salary: item.salary || '',
+    description: item.description || '',
+    url: item.url || '',
     source: 'firecrawl',
     collectedAt: new Date().toISOString(),
   }));

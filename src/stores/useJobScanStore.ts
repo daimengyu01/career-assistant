@@ -203,41 +203,58 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       
       for (const config of configs) {
         try {
-          // 这里应该调用实际的扫描逻辑
-          // 为了演示，模拟扫描延迟
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          
-          // 模拟添加扫描结果
-          const mockJobs: JobListing[] = [
-            {
-              id: uuidv4(),
-              title: `示例职位 - ${config.portal_name}`,
-              company: '示例公司',
-              location_city: '北京',
-              salary: '15-25K',
-              tags: ['技术', '开发'],
-              source: config.portal_name,
-              source_url: config.url_pattern,
-              description: '这是一个示例职位描述',
-              requirements: '本科及以上学历',
+          // 调用真实搜索接口获取最新招聘信息
+          const keyword = config.keywords && config.keywords.length > 0
+            ? config.keywords.join(' ')
+            : '招聘';
+          const results = (await window.electronAPI.searchJobs(keyword)) as any[];
+
+          // 将搜索结果映射为 JobListing 并保存
+          if (Array.isArray(results) && results.length > 0) {
+            const scannedJobs: JobListing[] = results.map((r: any) => ({
+              id: String(r.id ?? uuidv4()),
+              title: String(r.title ?? r.name ?? '未命名职位'),
+              company: String(r.company ?? r.company_name ?? '未知公司'),
+              location_city: r.location_city ?? r.city ?? r.location ?? undefined,
+              salary: r.salary ?? undefined,
+              tags: Array.isArray(r.tags) ? r.tags : [],
+              source: String(r.source ?? config.portal_name),
+              source_url: r.url ?? r.source_url ?? config.url_pattern,
+              description: r.description ?? r.snippet ?? undefined,
+              requirements: r.requirements ?? undefined,
               collected_at: new Date().toISOString(),
               status: 'discovered',
               discovered_at: new Date().toISOString(),
-            },
-          ];
-          
-          set((state) => ({
-            jobListings: [...mockJobs, ...state.jobListings],
-          }));
-          
+            }));
+
+            // 持久化到后端
+            try {
+              await window.electronAPI.saveScannedJobs(scannedJobs);
+            } catch (saveErr) {
+              console.error('Failed to persist scanned jobs:', saveErr);
+            }
+
+            set((state) => ({
+              jobListings: [...scannedJobs, ...state.jobListings],
+            }));
+          }
+
           // 更新配置的最后扫描时间
           get().updateScanConfig(config.id, {
             last_scanned_at: new Date().toISOString(),
           });
-          
+
           completed++;
           set({ scanProgress: (completed / totalConfigs) * 100 });
         } catch (error) {
+          // 检查是否为未配置真实搜索源错误
+          if ((error as any).code === 'NO_REAL_SEARCH_SOURCE') {
+            set({
+              isScanning: false,
+              scanError: '未配置真实搜索源（Firecrawl/Bing/SerpApi），无法获取最新招聘信息。请先在设置中配置搜索源。',
+            });
+            return;
+          }
           console.error(`Failed to scan ${config.portal_name}:`, error);
         }
       }

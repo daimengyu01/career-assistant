@@ -20,18 +20,35 @@ async function getPdfjsLib() {
     } catch {
       pdfjsLib = await import('pdfjs-dist');
     }
-    // Electron 主进程不支持 Web Worker，需要设置 workerSrc 为真实文件路径
-    // pdfjs v4 在 fake worker 路径下仍需通过 import(workerSrc) 加载 worker 模块
-    if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-      let workerPath: string;
+
+    // 关键修复：注册 globalThis.pdfjsWorker，让 pdfjs 直接使用主线程 WorkerMessageHandler
+    // 完全绕过 workerSrc 解析（pdfjs v4 静态块在 Node.js 下会设 workerSrc 为相对路径，
+    // 导致 fake worker import() 失败）。源码第 17350 行有后门：
+    //   globalThis.pdfjsWorker?.WorkerMessageHandler → 短路返回，不再走 import(workerSrc)
+    if (!globalThis.pdfjsWorker) {
       try {
-        workerPath = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
-      } catch {
-        // 回退：从 pdfjs-dist package.json 目录拼接
-        const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
-        workerPath = path.join(pkgDir, 'legacy/build/pdf.worker.mjs');
+        globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
+      } catch (e) {
+        console.warn('load pdf.worker.mjs failed, will fallback to workerSrc:', e);
       }
-      pdfjsLib.GlobalWorkerOptions.workerSrc = workerPath;
+    }
+
+    // 兜底：用 file:// URL 覆盖 pdfjs 默认的相对路径 workerSrc
+    // 若 globalThis.pdfjsWorker 注册成功则此分支不会被触发
+    if (pdfjsLib.GlobalWorkerOptions) {
+      try {
+        const { pathToFileURL } = await import('url');
+        let workerPath: string;
+        try {
+          workerPath = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+        } catch {
+          const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+          workerPath = path.join(pkgDir, 'legacy/build/pdf.worker.mjs');
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+      } catch {
+        // 路径解析失败时忽略，依赖 globalThis.pdfjsWorker 方案
+      }
     }
   }
   return pdfjsLib;
@@ -40,8 +57,7 @@ async function getPdfjsLib() {
 async function extractPdfFromBuffer(buf: Buffer | Uint8Array) {
   const lib = await getPdfjsLib();
   const data = new Uint8Array(buf);
-  // Electron 主进程不支持 Web Worker，强制使用主线程解析
-  // 通过 workerPort: null + useWorkerFetch: false 彻底禁用 worker
+  // Electron 主进程通过 globalThis.pdfjsWorker 使用主线程解析，无需 Web Worker
   const doc = await lib.getDocument({
     data,
     isEvalSupported: false,

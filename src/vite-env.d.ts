@@ -30,7 +30,7 @@ interface ElectronAPI {
   getDataSources: () => Promise<DataSource[]>;
   saveDataSource: (config: DataSource) => Promise<void>;
   deleteDataSource: (sourceId: string) => Promise<void>;
-  searchJobs: (query: string) => Promise<unknown[]>;
+  searchJobs: (query: string, options?: { allowAiFallback?: boolean }) => Promise<unknown[]>;
   saveJobs: (jobs: unknown[]) => Promise<{ success: boolean; count: number }>;
   getJobListings: () => Promise<unknown[]>;
   openJobBrowser: (url: string) => Promise<{ success: boolean }>;

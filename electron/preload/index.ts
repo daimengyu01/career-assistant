@@ -29,7 +29,7 @@ export interface ElectronAPI {
   getDataSources: () => Promise<DataSource[]>;
   saveDataSource: (config: DataSource) => Promise<void>;
   deleteDataSource: (sourceId: string) => Promise<void>;
-  searchJobs: (query: string) => Promise<unknown[]>;
+  searchJobs: (query: string, options?: { allowAiFallback?: boolean }) => Promise<unknown[]>;
   saveJobs: (jobs: unknown[]) => Promise<{ success: boolean; count: number }>;
   getJobListings: () => Promise<unknown[]>;
   openJobBrowser: (url: string) => Promise<{ success: boolean }>;
@@ -164,7 +164,7 @@ const electronAPI: ElectronAPI = {
   getDataSources: () => ipcRenderer.invoke('crawler:getSources'),
   saveDataSource: (config) => ipcRenderer.invoke('crawler:saveSource', config),
   deleteDataSource: (sourceId) => ipcRenderer.invoke('crawler:deleteSource', sourceId),
-  searchJobs: (query) => ipcRenderer.invoke('crawler:searchJobs', query),
+  searchJobs: (query, options) => ipcRenderer.invoke('crawler:searchJobs', query, options),
   saveJobs: (jobs) => ipcRenderer.invoke('crawler:saveJobs', jobs),
   getJobListings: () => ipcRenderer.invoke('crawler:getJobs'),
   openJobBrowser: (url) => ipcRenderer.invoke('crawler:openBrowser', url),

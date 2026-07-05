@@ -173,6 +173,13 @@ export default function AutoPilot() {
             }
           }
         } catch (e: any) {
+          if ((e as any).code === 'NO_REAL_SEARCH_SOURCE') {
+            ap.addLog({ stepId: 'search', type: 'error', title: '未配置真实搜索源，无法获取最新招聘信息' });
+            ap.updateStep('search', { status: 'blocked', detail: '未配置搜索源' });
+            pipelineRef.current = false;
+            ap.stopPipeline();
+            return;
+          }
           ap.addLog({ stepId: 'search', type: 'warning', title: `"${query}" 搜索失败: ${e.message || e}` });
         }
       }
