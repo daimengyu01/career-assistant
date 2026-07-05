@@ -1,8 +1,7 @@
 import { ipcMain, dialog } from 'electron';
-import Store from 'electron-store';
+import store from '../store';
 import fs from 'fs';
 import { z } from 'zod';
-import { getEncryptionKey } from '../config';
 
 // 统一 Settings 类型定义（供 ai.ts / crawler.ts 等模块后续 import 复用，避免各自 new Store 用不同类型访问同一文件）
 export interface AiProviderRecord {
@@ -23,26 +22,8 @@ export interface SearchSource {
   createdAt: string;
 }
 
-export interface AppSettings {
-  aiProviders: AiProviderRecord[];
-  activeProviderId: string;
-  visionProviderId?: string;
-  prompts: Record<string, string>;
-  searchSources: SearchSource[];
-}
-
-// 统一 settingsStore 实例：其他模块应 import 此实例，而非各自 new Store({ name: 'settings' })
-export const settingsStore = new Store<AppSettings>({
-  name: 'settings',
-  encryptionKey: getEncryptionKey(),
-  defaults: {
-    aiProviders: [],
-    activeProviderId: '',
-    visionProviderId: '',
-    prompts: {},
-    searchSources: [],
-  },
-});
+// 使用统一的 store 实例
+export const settingsStore = store;
 
 // zod 校验 schema：字段全部 optional，允许部分更新；passthrough 保留未知字段以向前兼容旧数据
 const SettingsSchema = z.object({

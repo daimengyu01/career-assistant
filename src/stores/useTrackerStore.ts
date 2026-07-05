@@ -120,6 +120,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update application:', error);
+      throw error;
     }
   },
   
@@ -133,6 +134,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete application:', error);
+      throw error;
     }
   },
   
@@ -180,6 +182,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update status:', error);
+      throw error;
     }
   },
   

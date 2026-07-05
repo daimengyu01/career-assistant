@@ -1,6 +1,5 @@
 import { ipcMain, BrowserWindow } from 'electron';
-import Store from 'electron-store';
-import { getEncryptionKey } from '../config';
+import store from '../store';
 import { persist, queryAll, executeRun, runInTransaction } from '../db/index';
 import { callChatCompletions, getActiveProvider, getVisionProvider } from './ai';
 
@@ -62,22 +61,11 @@ interface SearchSource {
   };
 }
 
-interface Settings {
-  searchSources: SearchSource[];
-  firecrawlApiKey?: string;
-  firecrawlEndpoint?: string;
-}
-
-const store = new Store<Settings>({
-  name: 'settings',
-  encryptionKey: getEncryptionKey(),
-});
-
 // 内嵌浏览器窗口引用（用户登录招聘网站 + 抓取页面文本用）
 let browserWin: BrowserWindow | null = null;
 
 function getEnabledSearchSource(): SearchSource | undefined {
-  const sources = store.store.searchSources || [];
+  const sources = (store as any).store.searchSources || [];
   return sources.find(s => s.config?.apiKey);
 }
 

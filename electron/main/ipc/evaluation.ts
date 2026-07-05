@@ -1,31 +1,67 @@
 import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { getDb, queryAll, queryOne, executeRun, persist } from '../db';
+import { queryAll, queryOne, executeRun, persist } from '../db';
 
-// 评估相关IPC处理
+/** 将 camelCase 的 EvaluationResult 转为数据库行 */
+function toRow(data: any, id: string, now: string) {
+  return {
+    id,
+    user_id: data.user_id || 'default',
+    job_listing_id: data.job_listing_id || null,
+    overall_score: data.overall_score ?? 0,
+    overall_letter: data.overall_letter || 'F',
+    dimensions: JSON.stringify(data.dimensions || []),
+    summary: data.summary || null,
+    strengths: JSON.stringify(data.strengths || []),
+    weaknesses: JSON.stringify(data.weaknesses || []),
+    recommendations: JSON.stringify(data.recommendations || []),
+    interview_prep: JSON.stringify(data.interview_prep || []),
+    created_at: now,
+  };
+}
+
+/** 将数据库行转为 camelCase 的 EvaluationResult */
+function fromRow(row: any) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    job_listing_id: row.job_listing_id,
+    overall_score: row.overall_score ?? 0,
+    overall_letter: row.overall_letter || 'F',
+    dimensions: safeJsonParse(row.dimensions, []),
+    summary: row.summary || '',
+    strengths: safeJsonParse(row.strengths, []),
+    weaknesses: safeJsonParse(row.weaknesses, []),
+    recommendations: safeJsonParse(row.recommendations, []),
+    interview_prep: safeJsonParse(row.interview_prep, []),
+    created_at: row.created_at,
+  };
+}
+
+function safeJsonParse(s: string | null | undefined, fallback: any) {
+  if (!s) return fallback;
+  try { return JSON.parse(s); } catch { return fallback; }
+}
+
 export function registerEvaluationHandlers() {
   // 保存评估结果
   ipcMain.handle('evaluation:save', async (_event, data: any) => {
     try {
-      const id = uuidv4();
+      const id = data.id || uuidv4();
       const now = new Date().toISOString();
-      
+      const row = toRow(data, id, now);
+
       executeRun(
-        `INSERT INTO evaluation_results (id, user_id, type, data, ai_insights, iteration, conversation_snapshot, final_report, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO evaluation_results (id, user_id, job_listing_id, overall_score, overall_letter, dimensions, summary, strengths, weaknesses, recommendations, interview_prep, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          id,
-          data.user_id,
-          data.type || 'job_evaluation',
-          JSON.stringify(data.data || {}),
-          data.ai_insights || null,
-          data.iteration || 1,
-          data.conversation_snapshot || null,
-          data.final_report || null,
-          now,
+          row.id, row.user_id, row.job_listing_id, row.overall_score, row.overall_letter,
+          row.dimensions, row.summary, row.strengths, row.weaknesses,
+          row.recommendations, row.interview_prep, row.created_at,
         ]
       );
-      
+
       persist();
       return { id };
     } catch (error) {
@@ -39,25 +75,21 @@ export function registerEvaluationHandlers() {
     try {
       let sql = 'SELECT * FROM evaluation_results';
       const params: any[] = [];
-      
+
       if (filters?.user_id) {
         sql += ' WHERE user_id = ?';
         params.push(filters.user_id);
       }
-      
-      if (filters?.type) {
+      if (filters?.job_listing_id) {
         sql += params.length ? ' AND' : ' WHERE';
-        sql += ' type = ?';
-        params.push(filters.type);
+        sql += ' job_listing_id = ?';
+        params.push(filters.job_listing_id);
       }
-      
+
       sql += ' ORDER BY created_at DESC';
-      
+
       const results = queryAll(sql, params);
-      return results.map((row: any) => ({
-        ...row,
-        data: JSON.parse(row.data || '{}'),
-      }));
+      return results.map((row) => fromRow(row));
     } catch (error) {
       console.error('evaluation:getAll error:', error);
       throw error;
@@ -68,13 +100,7 @@ export function registerEvaluationHandlers() {
   ipcMain.handle('evaluation:get', async (_event, id: string) => {
     try {
       const result = queryOne('SELECT * FROM evaluation_results WHERE id = ?', [id]);
-      if (result) {
-        return {
-          ...result,
-          data: JSON.parse((result as any).data || '{}'),
-        };
-      }
-      return null;
+      return fromRow(result);
     } catch (error) {
       console.error('evaluation:get error:', error);
       throw error;
@@ -97,10 +123,10 @@ export function registerEvaluationHandlers() {
     try {
       const existing = queryOne('SELECT id FROM evaluation_weights WHERE user_id = ?', [userId]);
       const now = new Date().toISOString();
-      
+
       if (existing) {
         executeRun(
-          `UPDATE evaluation_weights SET 
+          `UPDATE evaluation_weights SET
            skill_match = ?, level_fit = ?, salary_competitiveness = ?,
            company_quality = ?, location = ?, industry_match = ?,
            culture_fit = ?, growth_potential = ?, work_life_balance = ?,
@@ -145,7 +171,7 @@ export function registerEvaluationHandlers() {
           ]
         );
       }
-      
+
       persist();
       return { success: true };
     } catch (error) {
@@ -157,22 +183,8 @@ export function registerEvaluationHandlers() {
   // 获取评估权重配置
   ipcMain.handle('evaluation:getWeights', async (_event, userId: string) => {
     try {
-      const weights = queryOne('SELECT * FROM evaluation_weights WHERE user_id = ?', [userId]);
-      if (weights) {
-        return {
-          skill_match: (weights as any).skill_match || 0.20,
-          level_fit: (weights as any).level_fit || 0.10,
-          salary_competitiveness: (weights as any).salary_competitiveness || 0.15,
-          company_quality: (weights as any).company_quality || 0.10,
-          location: (weights as any).location || 0.10,
-          industry_match: (weights as any).industry_match || 0.10,
-          culture_fit: (weights as any).culture_fit || 0.05,
-          growth_potential: (weights as any).growth_potential || 0.10,
-          work_life_balance: (weights as any).work_life_balance || 0.05,
-          personal_preference: (weights as any).personal_preference || 0.05,
-        };
-      }
-      return null;
+      const result = queryOne('SELECT * FROM evaluation_weights WHERE user_id = ?', [userId]);
+      return result || null;
     } catch (error) {
       console.error('evaluation:getWeights error:', error);
       throw error;

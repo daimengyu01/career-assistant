@@ -6,7 +6,12 @@ const DEFAULT_PROFILE: UserProfile = {
   name: '求职者',
   age: 22,
   major: '',
-  personality: { mbti: null, extroversion: 50, openness: 50, conscientiousness: 50, agreeableness: 50, neuroticism: 50 },
+  personality_mbti: null,
+  personality_extroversion: 50,
+  personality_openness: 50,
+  personality_conscientiousness: 50,
+  personality_agreeableness: 50,
+  personality_neuroticism: 50,
   interests: [],
   riskPreference: 'balanced',
 };
@@ -24,7 +29,6 @@ export const useUserStore = create<UserState>((set, get) => ({
   setProfile: (profile) => set({ profile }),
   updateProfile: async (updates) => {
     const current = get().profile;
-    // 如果 profile 为空，自动创建默认 profile
     const base = current || { ...DEFAULT_PROFILE, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as UserProfile;
     const updated: UserProfile = {
       ...base,
@@ -37,6 +41,7 @@ export const useUserStore = create<UserState>((set, get) => ({
         await window.electronAPI.saveProfile(updated);
       } catch (e) {
         console.error('Failed to persist profile to backend:', e);
+        throw e;
       }
     }
   },

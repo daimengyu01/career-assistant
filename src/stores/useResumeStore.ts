@@ -85,6 +85,7 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save template:', error);
+      throw error;
     }
   },
   
@@ -102,6 +103,7 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update template:', error);
+      throw error;
     }
   },
   
@@ -115,6 +117,7 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete template:', error);
+      throw error;
     }
   },
   
@@ -153,6 +156,7 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update generated resume:', error);
+      throw error;
     }
   },
   
@@ -166,6 +170,7 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete generated resume:', error);
+      throw error;
     }
   },
   
@@ -266,6 +271,7 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       });
     } catch (error) {
       console.error('Failed to load resume data:', error);
+      throw error;
     }
   },
   

@@ -12,28 +12,10 @@ async function getPdfjsLib() {
     } catch {
       pdfjsLib = await import('pdfjs-dist');
     }
-    // Electron 主进程不支持 Web Worker
-    // pdfjs-dist v4+ 会尝试加载 worker 文件，需要显式设置 workerSrc
+    // Electron 主进程不支持 Web Worker，彻底禁用 worker
+    // 设置 workerSrc 为空字符串，防止尝试加载 worker 文件
     if (pdfjsLib.GlobalWorkerOptions) {
-      // 尝试找到实际的 worker 文件路径
-      const candidates = [
-        'pdfjs-dist/legacy/build/pdf.worker.mjs',
-        'pdfjs-dist/build/pdf.worker.mjs',
-        'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
-      ];
-      let found = false;
-      for (const c of candidates) {
-        try {
-          const p = require.resolve(c);
-          pdfjsLib.GlobalWorkerOptions.workerSrc = p;
-          found = true;
-          break;
-        } catch { /* next candidate */ }
-      }
-      if (!found) {
-        // 最后手段：禁用 worker
-        pdfjsLib.GlobalWorkerOptions.workerSrc = '';
-      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '';
     }
   }
   return pdfjsLib;
@@ -43,12 +25,13 @@ async function extractPdfFromBuffer(buf: Buffer | Uint8Array) {
   const lib = await getPdfjsLib();
   const data = new Uint8Array(buf);
   // Electron 主进程不支持 Web Worker，强制使用主线程解析
+  // 通过 workerPort: null + useWorkerFetch: false 彻底禁用 worker
   const doc = await lib.getDocument({
     data,
     isEvalSupported: false,
     disableJavaScript: true,
-    workerPort: null,        // 禁用 worker，使用主线程
-    useWorkerFetch: false,   // 禁用 worker 预取
+    workerPort: null,
+    useWorkerFetch: false,
     isOffscreenCanvasSupported: false,
   }).promise;
   let text = '';
@@ -99,109 +82,95 @@ export function registerUserHandlers() {
           extraFields[key] = data[key];
         }
       }
-      let careerGoals = data.careerGoals ?? data.career_goals ?? null;
+
+      // 合并已有的 career_goals 中的扩展字段
+      let mergedCareerGoals: string | null = null;
+      if (data.careerGoals !== undefined) {
+        if (typeof data.careerGoals === 'string') {
+          mergedCareerGoals = data.careerGoals;
+        } else if (typeof data.careerGoals === 'object' && data.careerGoals !== null) {
+          mergedCareerGoals = JSON.stringify(data.careerGoals);
+        }
+      }
       if (Object.keys(extraFields).length > 0) {
-        const extraJson = JSON.stringify(extraFields);
-        careerGoals = careerGoals
-          ? JSON.stringify({ careerGoals, extra: extraFields })
-          : extraJson;
+        let existing: Record<string, unknown> = {};
+        if (mergedCareerGoals) {
+          try { existing = JSON.parse(mergedCareerGoals); } catch { /* keep string */ }
+        }
+        if (typeof existing === 'object' && existing !== null) {
+          mergedCareerGoals = JSON.stringify({ ...existing, ...extraFields });
+        }
       }
 
-      const interests = normalizeJsonField(data.interests ?? data.interest);
-      const resumeText = data.resumeText ?? data.resume_text ?? null;
-
       executeRun(
-        `INSERT OR REPLACE INTO user_profiles (
-          id, name, age, major, education, graduation_year, personality_mbti,
-          personality_extroversion, personality_openness, personality_conscientiousness,
-          personality_agreeableness, personality_neuroticism, interests, career_goals,
-          risk_preference, self_intro, resume_path, resume_text, assessment_unlocked,
-          created_at, updated_at
-        ) VALUES (
-          ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?,
-          COALESCE((SELECT created_at FROM user_profiles WHERE id = ?), CURRENT_TIMESTAMP),
-          CURRENT_TIMESTAMP
-        )`,
+        `INSERT OR REPLACE INTO user_profiles
+         (id, name, age, major, education, graduation_year,
+          personality_mbti, personality_extroversion, personality_openness,
+          personality_conscientiousness, personality_agreeableness, personality_neuroticism,
+          interests, career_goals, risk_preference, self_intro,
+          resume_path, resume_text, assessment_unlocked, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
-          data.name ?? '',
-          data.age ?? 0,
-          data.major ?? '',
-          data.education ?? data.school ?? null,
-          data.graduationYear ?? data.graduation_year ?? null,
-          data.mbtiType ?? data.mbti ?? data.personalityMbti ?? data.personality_mbti ?? null,
-          data.personalityExtroversion ?? data.personality_extroversion ?? 50,
-          data.personalityOpenness ?? data.personality_openness ?? 50,
-          data.personalityConscientiousness ?? data.personality_conscientiousness ?? 50,
-          data.personalityAgreeableness ?? data.personality_agreeableness ?? 50,
-          data.personalityNeuroticism ?? data.personality_neuroticism ?? 50,
-          interests,
-          careerGoals,
-          data.riskPreference ?? data.risk_preference ?? 'balanced',
-          data.selfIntro ?? data.self_intro ?? null,
-          data.resumePath ?? data.resume_path ?? null,
-          resumeText,
-          data.assessmentUnlocked ?? data.assessment_unlocked ?? 0,
-          id,
+          data.name || '求职者',
+          data.age || 22,
+          data.major || '',
+          data.education || null,
+          data.graduationYear || null,
+          data.personality_mbti || data.personality?.mbti || null,
+          data.personality_extroversion || data.personality?.extroversion || 50,
+          data.personality_openness || data.personality?.openness || 50,
+          data.personality_conscientiousness || data.personality?.conscientiousness || 50,
+          data.personality_agreeableness || data.personality?.agreeableness || 50,
+          data.personality_neuroticism || data.personality?.neuroticism || 50,
+          JSON.stringify(data.interests || []),
+          mergedCareerGoals,
+          data.riskPreference || 'balanced',
+          data.selfIntro || null,
+          data.resumePath || null,
+          data.resumeText || null,
+          data.assessmentUnlocked ? 1 : 0,
+          new Date().toISOString(),
         ]
       );
       persist();
-
-      // 返回保存后的档案
-      const row = queryOne('SELECT * FROM user_profiles WHERE id = ?', [id]);
-      return normalizeProfile(row as Record<string, unknown>);
+      return normalizeProfile(queryOne('SELECT * FROM user_profiles WHERE id = ?', [id]));
     } catch (error) {
       console.error('user:saveProfile error:', error);
       throw error;
     }
   });
 
-  // 读取最新简历
+  // 获取简历文本
   ipcMain.handle('user:getResume', async (_event, userId: string = 'default') => {
     try {
-      const row = queryOne(
-        'SELECT * FROM resumes WHERE user_id = ? ORDER BY created_at DESC LIMIT 1',
-        [userId]
-      );
+      const row = queryOne('SELECT resume_text, resume_path FROM user_profiles WHERE id = ?', [userId]);
       if (!row) return null;
-      return normalizeResume(row);
+      return { text: (row as any).resume_text, path: (row as any).resume_path };
     } catch (error) {
       console.error('user:getResume error:', error);
       throw error;
     }
   });
 
-  // 写入简历
-  ipcMain.handle('user:saveResume', async (_event, data: Record<string, unknown> = {}) => {
+  // 保存简历
+  ipcMain.handle('user:saveResume', async (_event, data: { fileName?: string; extractedText?: string; filePath?: string }) => {
     try {
-      const id = (data.id as string) || uuidv4();
-      const userId = (data.userId as string) || (data.user_id as string) || 'default';
-
+      const id = `resume-${Date.now()}`;
       executeRun(
-        `INSERT INTO resumes (id, user_id, file_name, file_path, extracted_text, structured_data)
+        `INSERT INTO resumes (id, user_id, file_name, file_path, extracted_text, created_at)
          VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          id,
-          userId,
-          data.filename ?? data.fileName ?? data.file_name ?? null,
-          data.filePath ?? data.file_path ?? null,
-          data.parsedText ?? data.parsed_text ?? data.extractedText ?? data.extracted_text ?? null,
-          normalizeJsonField(data.content ?? data.structuredData ?? data.structured_data ?? '{}'),
-        ]
+        [id, 'default', data.fileName || null, data.filePath || null, data.extractedText || null, new Date().toISOString()]
       );
       persist();
-
-      const row = queryOne('SELECT * FROM resumes WHERE id = ?', [id]);
-      return normalizeResume(row as Record<string, unknown>);
+      return { id };
     } catch (error) {
       console.error('user:saveResume error:', error);
       throw error;
     }
   });
 
-  // 通过文件路径提取 PDF 文本
+  // PDF 解析（通过文件路径）
   ipcMain.handle('user:extractPdfText', async (_event, filePath: string) => {
     try {
       if (!filePath) throw new Error('未提供文件路径');
@@ -210,12 +179,12 @@ export function registerUserHandlers() {
         return { success: false, text: '仅支持 PDF 文件', pageCount: 0 };
       }
       const fs = require('fs');
-      if (!fs.existsSync(filePath)) throw new Error(`文件不存在: ${filePath}`);
-      const stat = fs.statSync(filePath);
+      if (!fs.existsSync(resolved)) throw new Error(`文件不存在: ${resolved}`);
+      const stat = fs.statSync(resolved);
       if (stat.size > 20 * 1024 * 1024) {
         return { success: false, text: 'PDF 文件过大（超过 20MB）', pageCount: 0 };
       }
-      return await extractPdfFromBuffer(fs.readFileSync(filePath));
+      return await extractPdfFromBuffer(fs.readFileSync(resolved));
     } catch (error) {
       console.error('user:extractPdfText error:', error);
       const msg = (error as Error).message || '未知错误';
@@ -223,7 +192,7 @@ export function registerUserHandlers() {
     }
   });
 
-  // 通过 ArrayBuffer 提取 PDF 文本（sandbox 模式下 file.path 为空时使用）
+  // PDF 解析（通过 ArrayBuffer）
   ipcMain.handle('user:extractPdfFromBuffer', async (_event, buffer: ArrayBuffer) => {
     try {
       if (!buffer || buffer.byteLength === 0) throw new Error('文件内容为空');
@@ -234,7 +203,7 @@ export function registerUserHandlers() {
     } catch (error) {
       console.error('user:extractPdfFromBuffer error:', error);
       const msg = (error as Error).message || '未知错误';
-      return { success: false, text: `PDF 解析失败：${msg}，请手动粘贴`, pageCount: 0 };
+      return { success: false, text: `PDF 解析失败：${msg}，请手动粘贴简历内容`, pageCount: 0 };
     }
   });
 
@@ -265,89 +234,61 @@ export function registerUserHandlers() {
   });
 }
 
-/** 将 interests 等字段统一序列化为 JSON 字符串 */
-function normalizeJsonField(value: unknown): string {
-  if (value === null || value === undefined) return '[]';
-  if (typeof value === 'string') return value;
-  return JSON.stringify(value);
-}
-
-/** JSON 安全解析，失败返回 fallback */
-function safeJsonParse<T>(s: string | null | undefined, fb: T): T {
-  if (!s) return fb;
-  try {
-    return JSON.parse(s) as T;
-  } catch {
-    return fb;
-  }
-}
-
-/**
- * 将数据库行规范化为前端友好的档案对象（camelCase 嵌套结构）。
- * career_goals 中若内嵌 extra（identity/gender/skills/values），提取到顶层。
- */
-function normalizeProfile(row: Record<string, unknown>) {
+/** 将数据库行规范化为前端友好的 camelCase 对象 */
+function normalizeProfile(row: any) {
   if (!row) return null;
-  const r = row as Record<string, unknown>;
-
-  // 解析 career_goals：可能为 { careerGoals, extra } 结构
-  let careerGoals: unknown = {};
-  let extra: Record<string, unknown> | undefined;
-  const rawGoals = r.career_goals as string | null | undefined;
-  if (rawGoals) {
-    const parsed = safeJsonParse<unknown>(rawGoals, null);
-    if (parsed && typeof parsed === 'object' && 'extra' in (parsed as Record<string, unknown>)) {
-      const obj = parsed as Record<string, unknown>;
-      extra = obj.extra as Record<string, unknown> | undefined;
-      careerGoals = obj.careerGoals ?? {};
-    } else {
-      careerGoals = parsed ?? {};
-    }
-  }
-
   return {
-    id: r.id,
-    name: r.name,
-    age: r.age,
-    major: r.major,
-    education: r.education,
-    graduationYear: r.graduation_year,
-    personality: {
-      mbti: r.personality_mbti,
-      extroversion: r.personality_extroversion,
-      openness: r.personality_openness,
-      conscientiousness: r.personality_conscientiousness,
-      agreeableness: r.personality_agreeableness,
-      neuroticism: r.personality_neuroticism,
-    },
-    interests: safeJsonParse<string[]>(r.interests as string, []),
-    selfIntro: r.self_intro,
-    resumeText: r.resume_text,
-    resumePath: r.resume_path,
-    assessmentUnlocked: Boolean(r.assessment_unlocked),
-    riskPreference: r.risk_preference,
-    careerGoals,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    ...(extra || {}),
+    id: row.id,
+    name: row.name,
+    age: row.age,
+    major: row.major,
+    education: row.education,
+    graduationYear: row.graduation_year,
+    personality_mbti: row.personality_mbti,
+    personality_extroversion: row.personality_extroversion,
+    personality_openness: row.personality_openness,
+    personality_conscientiousness: row.personality_conscientiousness,
+    personality_agreeableness: row.personality_agreeableness,
+    personality_neuroticism: row.personality_neuroticism,
+    interests: safeJsonParse(row.interests, []),
+    careerGoals: parseCareerGoals(row.career_goals),
+    riskPreference: row.risk_preference || 'balanced',
+    selfIntro: row.self_intro,
+    resumePath: row.resume_path,
+    resumeText: row.resume_text,
+    assessmentUnlocked: !!row.assessment_unlocked,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-/** 将数据库行规范化为前端友好的简历对象 */
-function normalizeResume(row: Record<string, unknown>): Record<string, unknown> {
-  if (!row) return row;
-  let structuredData: unknown = row.structured_data;
-  try {
-    structuredData = JSON.parse((row.structured_data as string) || '{}');
-  } catch {
-    // 保持原值
-  }
+function normalizeResume(row: any) {
+  if (!row) return null;
   return {
-    ...row,
+    id: row.id,
+    userId: row.user_id,
     filename: row.file_name,
     filePath: row.file_path,
-    parsedText: row.extracted_text,
-    content: row.structured_data,
-    structuredData,
+    extractedText: row.extracted_text,
+    createdAt: row.created_at,
   };
+}
+
+function safeJsonParse(s: string | null | undefined, fallback: any) {
+  if (!s) return fallback;
+  try { return JSON.parse(s); } catch { return fallback; }
+}
+
+function parseCareerGoals(s: string | null | undefined): any {
+  if (!s) return undefined;
+  try {
+    const parsed = JSON.parse(s);
+    // 如果解析出来是纯对象且只有扩展字段，则返回字符串化版本
+    if (typeof parsed === 'object' && parsed !== null) {
+      return parsed;
+    }
+    return s;
+  } catch {
+    return s;
+  }
 }

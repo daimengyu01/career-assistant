@@ -42,6 +42,7 @@ import JobScanManager from './components/scan/JobScanManager';
 import ResumeGenerator from './components/resume/ResumeGenerator';
 import InterviewPrep from './components/interview/InterviewPrep';
 import AutoPilot from './components/autopilot/AutoPilot';
+import { initStoreSync } from './stores/sync';
 
 const navItems = [
   { label: '首页', icon: IconHome, link: '/' },
@@ -176,6 +177,7 @@ export default function App() {
   const location = useLocation();
 
   useEffect(() => {
+    initStoreSync();
     useUserStore.getState().loadFromBackend?.();
     useCompanyStore.getState().loadFromBackend?.();
     useAssessmentStore.getState().loadFromBackend?.();

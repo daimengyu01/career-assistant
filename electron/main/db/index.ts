@@ -91,35 +91,6 @@ CREATE TABLE IF NOT EXISTS data_sources (
   config TEXT DEFAULT '{}',
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS ai_providers (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  base_url TEXT NOT NULL,
-  api_key TEXT NOT NULL,
-  model TEXT NOT NULL,
-  is_default INTEGER DEFAULT 0,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS search_sources (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  type TEXT NOT NULL,
-  config TEXT DEFAULT '{}',
-  is_enabled INTEGER DEFAULT 1,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS peer_reviews (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  source_type TEXT NOT NULL,
-  raw_text TEXT NOT NULL,
-  extracted_tags TEXT DEFAULT '[]',
-  ability_dimensions TEXT DEFAULT '[]',
-  suggestions TEXT,
-  ai_summary TEXT,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES user_profiles(id)
-);
 CREATE TABLE IF NOT EXISTS resumes (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -259,35 +230,6 @@ CREATE TABLE IF NOT EXISTS generated_resumes (
   FOREIGN KEY (user_id) REFERENCES user_profiles(id),
   FOREIGN KEY (job_listing_id) REFERENCES job_listings(id),
   FOREIGN KEY (template_id) REFERENCES resume_templates(id)
-);
-
-CREATE TABLE IF NOT EXISTS batch_jobs (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  job_type TEXT NOT NULL,
-  status TEXT DEFAULT 'pending',
-  progress REAL DEFAULT 0,
-  total_items INTEGER DEFAULT 0,
-  completed_items INTEGER DEFAULT 0,
-  failed_items INTEGER DEFAULT 0,
-  result_data TEXT,
-  error_message TEXT,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  completed_at TEXT,
-  FOREIGN KEY (user_id) REFERENCES user_profiles(id)
-);
-
-CREATE TABLE IF NOT EXISTS batch_job_items (
-  id TEXT PRIMARY KEY,
-  batch_job_id TEXT NOT NULL,
-  job_listing_id TEXT,
-  status TEXT DEFAULT 'pending',
-  result_data TEXT,
-  error_message TEXT,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  completed_at TEXT,
-  FOREIGN KEY (batch_job_id) REFERENCES batch_jobs(id),
-  FOREIGN KEY (job_listing_id) REFERENCES job_listings(id)
 );
 `;
 

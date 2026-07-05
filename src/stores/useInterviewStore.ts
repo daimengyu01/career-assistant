@@ -105,6 +105,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update story:', error);
+      throw error;
     }
   },
   
@@ -118,6 +119,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete story:', error);
+      throw error;
     }
   },
   
@@ -156,6 +158,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update question:', error);
+      throw error;
     }
   },
   
@@ -169,6 +172,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete question:', error);
+      throw error;
     }
   },
   
@@ -231,6 +235,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to link story to question:', error);
+      throw error;
     }
   },
   
@@ -244,6 +249,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to unlink story from question:', error);
+      throw error;
     }
   },
   
@@ -263,6 +269,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to increment story usage:', error);
+      throw error;
     }
   },
   
@@ -283,6 +290,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       });
     } catch (error) {
       console.error('Failed to load interview data:', error);
+      throw error;
     }
   },
   

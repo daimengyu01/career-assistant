@@ -1,16 +1,5 @@
 import { ipcMain } from 'electron';
-import Store from 'electron-store';
-import { getEncryptionKey } from '../config';
-
-interface FirecrawlSettings {
-  firecrawlApiKey?: string;
-  firecrawlEndpoint?: string; // 自部署时使用
-}
-
-const store = new Store<FirecrawlSettings>({
-  name: 'settings',
-  encryptionKey: getEncryptionKey(),
-});
+import store from '../store';
 
 // 动态导入 Firecrawl（避免未安装时崩溃）
 let FirecrawlSDK: any = null;
@@ -27,12 +16,12 @@ async function getFirecrawlClass() {
 }
 
 function getFirecrawlClient() {
-  const apiKey = store.store.firecrawlApiKey;
+  const apiKey = (store as any).store.firecrawlApiKey;
   if (!apiKey) throw new Error('未配置 Firecrawl API Key，请在设置页面配置');
 
   return getFirecrawlClass().then((FC: any) => {
     const opts: any = { apiKey };
-    const endpoint = store.store.firecrawlEndpoint;
+    const endpoint = (store as any).store.firecrawlEndpoint;
     if (endpoint) opts.apiUrl = endpoint;
     return new FC(opts);
   });

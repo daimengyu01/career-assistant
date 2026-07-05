@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
-import Store from 'electron-store';
-import { getEncryptionKey } from '../config';
+import store from '../store';
+import type { AppSettings } from '../store';
 import axios from 'axios';
 
 interface AiProviderRecord {
@@ -12,18 +12,6 @@ interface AiProviderRecord {
   isDefault?: boolean;
   supportsVision?: boolean;
 }
-
-interface Settings {
-  aiProviders: AiProviderRecord[];
-  activeProviderId?: string;
-  visionProviderId?: string;
-  prompts: Record<string, string>;
-}
-
-const store = new Store<Settings>({
-  name: 'settings',
-  encryptionKey: getEncryptionKey(),
-});
 
 interface AiMessage {
   role: 'system' | 'user' | 'assistant';

@@ -106,6 +106,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save scan config:', error);
+      throw error;
     }
   },
   
@@ -119,6 +120,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update scan config:', error);
+      throw error;
     }
   },
   
@@ -130,6 +132,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete scan config:', error);
+      throw error;
     }
   },
   
@@ -149,6 +152,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save job listing:', error);
+      throw error;
     }
   },
   
@@ -162,6 +166,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to update job listing:', error);
+      throw error;
     }
   },
   
@@ -173,6 +178,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete job listing:', error);
+      throw error;
     }
   },
   
@@ -259,6 +265,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       });
     } catch (error) {
       console.error('Failed to load scan data:', error);
+      throw error;
     }
   },
   

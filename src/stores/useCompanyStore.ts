@@ -46,8 +46,9 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     }));
     try {
       await window.electronAPI?.saveCompany?.(updated);
-    } catch {
-      // ignore persistence errors
+    } catch (error) {
+      console.error('Failed to persist company update:', error);
+      throw error;
     }
   },
   removeCompany: async (id) => {
@@ -56,8 +57,9 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     }));
     try {
       await window.electronAPI?.deleteCompany?.(id);
-    } catch {
-      // ignore persistence errors
+    } catch (error) {
+      console.error('Failed to delete company:', error);
+      throw error;
     }
   },
   setFilters: (filters) => set({ filters }),

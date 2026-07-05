@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import type { UserProfile } from '../../types/user';
 
 // 类型定义
 export interface JobListing {
@@ -27,29 +28,8 @@ export interface JobListing {
   offer_at?: string;
 }
 
-export interface UserProfile {
-  id: string;
-  name: string;
-  age: number;
-  major: string;
-  education?: string;
-  graduation_year?: number;
-  personality_mbti?: string;
-  personality_extroversion?: number;
-  personality_openness?: number;
-  personality_conscientiousness?: number;
-  personality_agreeableness?: number;
-  personality_neuroticism?: number;
-  interests?: string[];
-  career_goals?: string;
-  risk_preference?: string;
-  self_intro?: string;
-  resume_path?: string;
-  resume_text?: string;
-  assessment_unlocked?: boolean;
-  created_at?: string;
-  updated_at?: string;
-}
+// UserProfile 已统一到 src/types/user.ts，此处重新导出
+export type { UserProfile };
 
 export interface EvaluationResult {
   id: string;
@@ -428,7 +408,7 @@ ${jobDescription ? `职位描述：${jobDescription}` : ''}
 - MBTI：${profile.personality_mbti || '未知'}
 - 五大人格：外向性${profile.personality_extroversion || 50}，开放性${profile.personality_openness || 50}，尽责性${profile.personality_conscientiousness || 50}，宜人性${profile.personality_agreeableness || 50}，神经质${profile.personality_neuroticism || 50}
 - 兴趣：${profile.interests?.join(', ') || '未知'}
-- 职业目标：${profile.career_goals || '未知'}
+- 职业目标：${typeof profile.careerGoals === 'string' ? profile.careerGoals : JSON.stringify(profile.careerGoals || '未知')}
 
 简历内容：
 ${cv}
