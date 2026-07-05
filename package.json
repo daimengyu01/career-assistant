@@ -1,6 +1,6 @@
 {
   "name": "career-assistant",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "大学生求职辅助桌面软件",
   "main": "./out/main/index.js",
   "author": "Career Assistant Team",
