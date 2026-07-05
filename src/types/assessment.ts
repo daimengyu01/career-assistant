@@ -1,7 +1,7 @@
 export interface AssessmentResult {
   id: string;
   userId: string;
-  type: 'mbti' | 'bigfive' | 'interest' | 'career_match';
+  type: 'mbti' | 'bigfive' | 'interest' | 'career_match' | 'career_path';
   data: Record<string, unknown>;
   aiInsights?: string;
   createdAt: string;

@@ -9,6 +9,7 @@ const typeConfig: Record<string, { title: string; icon: typeof IconBrain; color:
   bigfive: { title: '大五人格测试', icon: IconBrain, color: 'green' },
   interest: { title: '霍兰德兴趣测试', icon: IconHeart, color: 'red' },
   career_match: { title: '职业匹配', icon: IconChartBar, color: 'green' },
+  career_path: { title: '职业路径规划', icon: IconBriefcase, color: 'cyan' },
 };
 
 const getPercent = (value: number, type: string, key?: string) => {

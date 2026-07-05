@@ -302,19 +302,18 @@ export class EvaluationEngine {
         // 失败时插入占位结果，保持与 jobs 数组一一对应
         results.push({
           id: `eval-failed-${jobs[i].id}-${Date.now()}`,
-          jobId: jobs[i].id,
-          jobTitle: jobs[i].title,
-          company: jobs[i].company,
-          overallScore: 0,
-          overallLetter: 'F',
+          job_listing_id: jobs[i].id,
+          user_id: 'default',
+          overall_score: 0,
+          overall_letter: 'F',
           dimensions: [],
           summary: '评估失败: ' + (error as Error).message,
           strengths: [],
           weaknesses: [],
           recommendations: [],
-          interviewPrep: [],
-          createdAt: new Date().toISOString(),
-        } as unknown as EvaluationResult);
+          interview_prep: [],
+          created_at: new Date().toISOString(),
+        } as EvaluationResult);
       }
       onProgress?.(i + 1, total);
     }

@@ -164,6 +164,15 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
         })),
         evaluations: [...results, ...state.evaluations],
       }));
+      
+      // 持久化每个评估结果到后端
+      for (const result of results) {
+        try {
+          await window.electronAPI.saveEvaluation(result);
+        } catch (persistErr) {
+          console.error('Failed to persist evaluation:', persistErr);
+        }
+      }
     } catch (error) {
       console.error('Batch evaluation failed:', error);
       set((state) => ({

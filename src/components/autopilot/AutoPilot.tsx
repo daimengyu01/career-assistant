@@ -236,8 +236,10 @@ export default function AutoPilot() {
         try {
           const analysis = await window.electronAPI.analyzeCompany(job.company, job.description);
           const a = analysis as any;
+          // 生成一次 companyId，addCompany 和 linkToJob 共用，避免断链
+          const companyId = `company-${Date.now()}-${companiesAnalyzed}`;
           await useCompanyStore.getState().addCompany({
-            id: `company-${Date.now()}-${companiesAnalyzed}`,
+            id: companyId,
             name: a.name || job.company,
             industry: a.industry || '未知',
             scale: (['startup', 'medium', 'large'].includes(a.scale) ? a.scale : 'large') as any,
@@ -262,10 +264,9 @@ export default function AutoPilot() {
           });
           companiesAnalyzed++;
           // 回写 company_id 到职位，修复断链
-          const newCompanyId = `company-${Date.now()}-${companiesAnalyzed}`;
           if (job.id) {
             try {
-              await window.electronAPI.linkToJob(job.id, newCompanyId);
+              await window.electronAPI.linkToJob(job.id, companyId);
             } catch {
               // 回写失败不阻断主流程
             }

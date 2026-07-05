@@ -187,42 +187,78 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
         ? get().templates.find((t) => t.id === templateId)
         : get().getDefaultTemplate();
       
-      if (!template) {
-        throw new Error('未找到简历模板');
-      }
-      
       set({ generationProgress: 20 });
       
-      // 模拟关键词注入
-      const keywordsInjected = keywords;
-      
-      set({ generationProgress: 50 });
-      
-      // 模拟简历生成
+      // 调用后端 AI 生成优化简历内容
       const baseResume = get().baseResume;
-      const resumeContent = `
-        <html>
-          <head>
-            <style>${template.css_styles || ''}</style>
-          </head>
-          <body>
-            ${template.html_template
-              .replace('{{content}}', baseResume)
-              .replace('{{keywords}}', keywords.join(', '))
-              .replace('{{job_description}}', jobDescription)}
-          </body>
-        </html>
-      `;
+      const profile = useUserStore.getState().profile;
       
-      set({ generationProgress: 80 });
+      set({ generationProgress: 40 });
+      
+      let aiContent: string;
+      try {
+        aiContent = await window.electronAPI.generateResume({
+          resumeText: baseResume,
+          jobTitle: '',
+          company: '',
+          jobDescription: jobDescription || '',
+          keywords: keywords || [],
+        });
+      } catch (aiErr) {
+        // AI 调用失败时降级为原始简历内容
+        console.warn('AI generateResume failed, falling back to base resume:', aiErr);
+        aiContent = baseResume;
+      }
+      
+      set({ generationProgress: 70 });
+      
+      // 将 AI 生成的内容套入模板（如有）
+      let resumeContent: string;
+      if (template) {
+        const escapedContent = aiContent
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        resumeContent = `<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <style>${template.css_styles || 'body{font-family:sans-serif;line-height:1.6;padding:40px;max-width:800px;margin:0 auto;}'}</style>
+  </head>
+  <body>
+    ${template.html_template
+      .replace('{{content}}', `<pre style="white-space:pre-wrap;font-family:inherit;">${escapedContent}</pre>`)
+      .replace('{{keywords}}', (keywords || []).join(', '))
+      .replace('{{job_description}}', jobDescription || '')}
+  </body>
+</html>`;
+      } else {
+        // 无模板时生成基础 HTML
+        const escapedContent = aiContent
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        resumeContent = `<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <style>body{font-family:sans-serif;line-height:1.6;padding:40px;max-width:800px;margin:0 auto;} pre{white-space:pre-wrap;font-family:inherit;}</style>
+  </head>
+  <body>
+    <pre>${escapedContent}</pre>
+  </body>
+</html>`;
+      }
+      
+      set({ generationProgress: 90 });
       
       const newResume: GeneratedResume = {
         id: uuidv4(),
-        user_id: useUserStore.getState().profile?.id || 'default',
+        user_id: profile?.id || 'default',
         job_listing_id: jobListingId,
-        template_id: template.id,
+        template_id: template?.id || 'ai-generated',
         resume_content: resumeContent,
-        keywords_injected: keywordsInjected,
+        keywords_injected: keywords || [],
         created_at: new Date().toISOString(),
       };
 
@@ -265,9 +301,46 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       throw new Error('未找到简历');
     }
     
-    // 这里应该调用实际的导出逻辑
-    // 为了演示，返回模拟路径
-    return `/path/to/resume.${format}`;
+    // 生成下载内容
+    let content = resume.resume_content;
+    let mimeType: string;
+    let fileExt: string;
+    
+    if (format === 'html') {
+      mimeType = 'text/html';
+      fileExt = 'html';
+      // 确保内容是完整的 HTML
+      if (!content.trim().startsWith('<')) {
+        const escaped = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        content = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;line-height:1.6;padding:40px;max-width:800px;margin:0 auto;} pre{white-space:pre-wrap;}</style></head><body><pre>${escaped}</pre></body></html>`;
+      }
+    } else if (format === 'pdf' || format === 'docx') {
+      // PDF/DOCX 需要后端转换器，目前降级为 HTML 下载
+      mimeType = 'text/html';
+      fileExt = 'html';
+      if (!content.trim().startsWith('<')) {
+        const escaped = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        content = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;line-height:1.6;padding:40px;max-width:800px;margin:0 auto;} pre{white-space:pre-wrap;}</style></head><body><pre>${escaped}</pre></body></html>`;
+      }
+    } else {
+      mimeType = 'text/plain';
+      fileExt = 'txt';
+      // 去除 HTML 标签
+      content = content.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    }
+    
+    // 使用浏览器下载机制
+    const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `resume-${Date.now()}.${fileExt}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    
+    return url;
   },
   
   loadFromBackend: async () => {
