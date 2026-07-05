@@ -25,7 +25,6 @@ import {
   Paper,
   Loader,
   Menu,
-  rem,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
@@ -43,15 +42,14 @@ import {
   IconSearch,
   IconDotsVertical,
   IconBook,
-  IconBulb,
   IconCheck,
-  IconX,
   IconClock,
   IconTag,
   IconBrain,
   IconMessageQuestion,
 } from '@tabler/icons-react';
 import { useInterviewStore } from '../../stores/useInterviewStore';
+import { useUserStore } from '../../stores/useUserStore';
 import type { InterviewStory, InterviewQuestion } from '../../services/ai/AIServiceAdapter';
 
 /* ============================
@@ -764,6 +762,7 @@ const LinkStoryModal: React.FC<LinkStoryModalProps> = ({
 
 const InterviewPrep: React.FC = () => {
   // Store
+  const profile = useUserStore((s) => s.profile);
   const stories = useInterviewStore((s) => s.stories);
   const questions = useInterviewStore((s) => s.questions);
   const storyFilters = useInterviewStore((s) => s.storyFilters);
@@ -895,7 +894,7 @@ const InterviewPrep: React.FC = () => {
         color: 'green',
       });
     } else {
-      addStory(values);
+      addStory({ ...values, use_count: 0 });
       notifications.show({
         title: '已添加',
         message: `故事「${values.title}」已添加到故事库`,
@@ -992,16 +991,21 @@ const InterviewPrep: React.FC = () => {
     setGeneratingStory(true);
     try {
       // 调用 Electron IPC 进行 AI 生成
-      if (window.electronAPI?.generateSTARStory) {
-        const story = await window.electronAPI.generateSTARStory(
-          '问题解决',
-          '请基于我的简历生成一个STAR故事'
-        );
-        if (story) {
-          addStory(story as Omit<InterviewStory, 'id' | 'created_at'>);
+      if (window.electronAPI?.generateSTARStories) {
+        const newStories = await window.electronAPI.generateSTARStories({
+          resumeText: profile?.resumeText || '',
+          profile,
+          jobTitle: '目标岗位',
+          company: '目标公司',
+          count: 1,
+        });
+        if (Array.isArray(newStories) && newStories.length > 0) {
+          newStories.forEach((s) => {
+            addStory(s as Omit<InterviewStory, 'id' | 'created_at'>);
+          });
           notifications.show({
             title: 'AI生成成功',
-            message: '已生成一个新的STAR故事',
+            message: `已生成 ${newStories.length} 个STAR故事`,
             color: 'green',
           });
         }
@@ -1028,10 +1032,11 @@ const InterviewPrep: React.FC = () => {
     setGeneratingQuestions(true);
     try {
       if (window.electronAPI?.generateInterviewQuestions) {
-        const newQuestions = await window.electronAPI.generateInterviewQuestions(
-          { title: '目标岗位', company: '目标公司' } as any,
-          ''
-        );
+        const newQuestions = await window.electronAPI.generateInterviewQuestions({
+          jobTitle: '目标岗位',
+          company: '目标公司',
+          jobDescription: '',
+        });
         if (Array.isArray(newQuestions) && newQuestions.length > 0) {
           newQuestions.forEach((q) => {
             addQuestion(q as Omit<InterviewQuestion, 'id' | 'created_at'>);

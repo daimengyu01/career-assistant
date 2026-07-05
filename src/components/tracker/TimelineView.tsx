@@ -34,7 +34,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
       [JobStatus.OFFER]: 'green',
       [JobStatus.ACCEPTED]: 'lime',
       [JobStatus.REJECTED]: 'red',
-      [JobStatus.WITHDRAWN]: 'brown',
+      [JobStatus.WITHDRAWN]: 'gray',
     };
     return colors[status] || 'gray';
   };

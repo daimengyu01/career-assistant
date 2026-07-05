@@ -1,7 +1,12 @@
-import { ipcMain } from 'electron';
-import { v4 as uuidv4 } from 'uuid';
-import { persist, queryOne, queryAll, executeRun } from '../db/index';
+import { ipcMain, shell } from 'electron';
 import path from 'path';
+import fs from 'fs';
+import {
+  queryOne,
+  executeRun,
+  queryAll,
+  persist,
+} from '../db';
 
 // 动态 import pdfjs-dist（避免构建时顶层 await 问题）
 let pdfjsLib: any = null;
@@ -35,10 +40,15 @@ async function extractPdfFromBuffer(buf: Buffer | Uint8Array) {
     isOffscreenCanvasSupported: false,
   }).promise;
   let text = '';
-  for (let i = 1; i <= doc.numPages; i++) {
-    const page = await doc.getPage(i);
-    const content = await page.getTextContent();
-    text += content.items.map((item: any) => item.str || '').join(' ') + '\n';
+  try {
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map((item: any) => item.str || '').join(' ') + '\n';
+    }
+  } finally {
+    // 释放 PDF 文档对象，避免 WASM 内存泄漏
+    try { await doc.destroy(); } catch { /* ignore */ }
   }
   const result = text.trim();
   if (!result) {
@@ -102,14 +112,26 @@ export function registerUserHandlers() {
         }
       }
 
+      // 使用 ON CONFLICT 保留 created_at 等未在 INSERT 中指定的列
       executeRun(
-        `INSERT OR REPLACE INTO user_profiles
+        `INSERT INTO user_profiles
          (id, name, age, major, education, graduation_year,
           personality_mbti, personality_extroversion, personality_openness,
           personality_conscientiousness, personality_agreeableness, personality_neuroticism,
           interests, career_goals, risk_preference, self_intro,
           resume_path, resume_text, assessment_unlocked, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name=excluded.name, age=excluded.age, major=excluded.major, education=excluded.education,
+           graduation_year=excluded.graduation_year, personality_mbti=excluded.personality_mbti,
+           personality_extroversion=excluded.personality_extroversion, personality_openness=excluded.personality_openness,
+           personality_conscientiousness=excluded.personality_conscientiousness,
+           personality_agreeableness=excluded.personality_agreeableness,
+           personality_neuroticism=excluded.personality_neuroticism,
+           interests=excluded.interests, career_goals=excluded.career_goals,
+           risk_preference=excluded.risk_preference, self_intro=excluded.self_intro,
+           resume_path=excluded.resume_path, resume_text=excluded.resume_text,
+           assessment_unlocked=excluded.assessment_unlocked, updated_at=excluded.updated_at`,
         [
           id,
           data.name || '求职者',
@@ -178,7 +200,7 @@ export function registerUserHandlers() {
       if (!/\.pdf$/i.test(resolved)) {
         return { success: false, text: '仅支持 PDF 文件', pageCount: 0 };
       }
-      const fs = require('fs');
+      // fs already imported at top of file
       if (!fs.existsSync(resolved)) throw new Error(`文件不存在: ${resolved}`);
       const stat = fs.statSync(resolved);
       if (stat.size > 20 * 1024 * 1024) {

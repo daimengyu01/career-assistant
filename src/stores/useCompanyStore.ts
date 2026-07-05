@@ -24,15 +24,20 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     try {
       const data = (await window.electronAPI?.getCompanies?.()) as Company[] | undefined;
       set({ companies: data || [], loading: false });
-    } catch {
+    } catch (error) {
+      console.error('Failed to load companies:', error);
       set({ loading: false });
+      throw error;
     }
   },
   addCompany: async (company) => {
+    const prev = get().companies;
     set((state) => ({ companies: [company, ...state.companies] }));
     try {
       await window.electronAPI?.saveCompany?.(company);
     } catch (error) {
+      // 回滚
+      set({ companies: prev });
       console.error('Failed to persist company:', error);
       throw error;
     }
@@ -41,23 +46,29 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     const current = get().companies.find((c) => c.id === id);
     if (!current) return;
     const updated = { ...current, ...updates } as Company;
+    const prev = get().companies;
     set((state) => ({
       companies: state.companies.map((c) => (c.id === id ? updated : c)),
     }));
     try {
       await window.electronAPI?.saveCompany?.(updated);
     } catch (error) {
+      // 回滚
+      set({ companies: prev });
       console.error('Failed to persist company update:', error);
       throw error;
     }
   },
   removeCompany: async (id) => {
+    const prev = get().companies;
     set((state) => ({
       companies: state.companies.filter((c) => c.id !== id),
     }));
     try {
       await window.electronAPI?.deleteCompany?.(id);
     } catch (error) {
+      // 回滚
+      set({ companies: prev });
       console.error('Failed to delete company:', error);
       throw error;
     }

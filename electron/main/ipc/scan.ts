@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { getDb, queryAll, queryOne, executeRun, persist } from '../db';
+import { queryAll, queryOne, executeRun, persist } from '../db';
 
 // 扫描配置相关IPC处理
 export function registerScanHandlers() {
@@ -330,7 +330,8 @@ export function registerScanHandlers() {
     try {
       const total = queryOne('SELECT COUNT(*) as count FROM job_listings');
       const bySource = queryAll('SELECT source, COUNT(*) as count FROM job_listings GROUP BY source');
-      const byStatus = queryAll('SELECT status, COUNT(*) as count FROM job_listings GROUP BY status');
+      // job_listings 表无 status 列，改为从 application_tracker 获取状态统计
+      const byTrackerStatus = queryAll('SELECT status, COUNT(*) as count FROM application_tracker GROUP BY status');
       
       return {
         total: (total as any)?.count || 0,
@@ -338,7 +339,7 @@ export function registerScanHandlers() {
           acc[row.source] = row.count;
           return acc;
         }, {}),
-        byStatus: byStatus.reduce((acc: any, row: any) => {
+        byStatus: byTrackerStatus.reduce((acc: any, row: any) => {
           acc[row.status] = row.count;
           return acc;
         }, {}),

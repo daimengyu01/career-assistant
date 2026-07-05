@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
+import type { FormEvent } from 'react';
 import {
   Container, Title, Text, Stack, Button, Group, TextInput, Select,
-  Textarea, NumberInput, Card, Alert, Grid, Badge, Loader, Anchor,
-  Collapse, Paper, ThemeIcon, Divider,
+  Textarea, NumberInput, Card, Alert, Grid, Badge, Anchor,
+  Paper, ThemeIcon,
 } from '@mantine/core';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   IconArrowLeft, IconPlus, IconSparkles, IconExternalLink, IconCheck,
-  IconX, IconBrain, IconBuilding, IconChevronDown, IconChevronUp,
+  IconBrain, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react';
 import { useCompanyStore } from '../../stores/useCompanyStore';
 import type { Company } from '../../types/company';
@@ -33,7 +34,6 @@ export default function CompanyForm() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
-  const addCompany = useCompanyStore((s) => s.addCompany);
   const [loading, setLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export default function CompanyForm() {
           const co = c as Company;
           setForm({
             name: co.name, industry: co.industry, scale: co.scale,
-            fundingStage: co.fundingStage || '', location: co.location,
+            fundingStage: co.fundingStage || '', location: { city: co.location.city, district: co.location.district || '' },
             stabilityScore: co.stabilityScore, promotionClarity: co.promotionClarity,
             tags: (co.tags || []).join(', '), description: co.description || '',
             url: co.url || '',
@@ -105,7 +105,7 @@ export default function CompanyForm() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault(); setLoading(true); setError(null);
     try {
       if (!form.name.trim()) { setError('请输入公司名称'); return; }

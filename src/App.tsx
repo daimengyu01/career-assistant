@@ -8,7 +8,6 @@ import {
   IconDatabase, IconRobot, IconDownload,
   IconHome, IconListDetails, IconTimeline,
   IconTemplate, IconSearch, IconRocket,
-  IconPlayerStop, IconX,
 } from '@tabler/icons-react';
 
 import { useUserStore } from './stores/useUserStore';
@@ -150,25 +149,6 @@ function AutoPilotBanner() {
         <Progress value={((currentStep + 1) / steps.length) * 100} size="xs" radius="xl" mt={4} animated />
       )}
     </div>
-  );
-}
-
-function PageWrapper({ children }: { children: React.ReactNode }) {
-  return (
-    <Container size="lg" py="xl">
-      {children}
-    </Container>
-  );
-}
-
-function NotFound() {
-  return (
-    <PageWrapper>
-      <Stack align="center" gap="md">
-        <Title order={2}>页面不存在</Title>
-        <Button component={Link} to="/" variant="subtle">← 返回首页</Button>
-      </Stack>
-    </PageWrapper>
   );
 }
 

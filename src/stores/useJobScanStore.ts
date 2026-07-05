@@ -140,7 +140,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
   
   addJobListing: async (job) => {
     try {
-      const result = await window.electronAPI.saveScannedJobs([job]);
+      await window.electronAPI.saveScannedJobs([job]);
       const newJob: JobListing = {
         ...job,
         id: uuidv4(),
@@ -276,7 +276,7 @@ export const useJobScanStore = create<JobScanState>((set, get) => ({
       if (filters.status && job.status !== filters.status) return false;
       if (filters.company && !job.company.includes(filters.company)) return false;
       if (filters.location && !job.location_city?.includes(filters.location)) return false;
-      if (filters.minScore && (!job.score_numeric || job.score_numeric < filters.minScore)) return false;
+      if (filters.minScore !== undefined && (!job.score_numeric || job.score_numeric < filters.minScore)) return false;
       return true;
     });
   },

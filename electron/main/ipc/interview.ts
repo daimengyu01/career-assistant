@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { getDb, queryAll, queryOne, executeRun, persist } from '../db';
+import { queryAll, queryOne, executeRun, persist, safeJsonParse } from '../db';
 
 // 面试准备相关IPC处理
 export function registerInterviewHandlers() {
@@ -64,7 +64,7 @@ export function registerInterviewHandlers() {
       const results = queryAll(sql, params);
       return results.map((row: any) => ({
         ...row,
-        tags: JSON.parse(row.tags || '[]'),
+        tags: safeJsonParse(row.tags, []),
       }));
     } catch (error) {
       console.error('interview:getStories error:', error);
@@ -79,7 +79,7 @@ export function registerInterviewHandlers() {
       if (result) {
         return {
           ...result,
-          tags: JSON.parse((result as any).tags || '[]'),
+          tags: safeJsonParse((result as any).tags, []),
         };
       }
       return null;
@@ -358,7 +358,7 @@ export function registerInterviewHandlers() {
       const results = queryAll('SELECT tags FROM interview_stories');
       const tags = new Set<string>();
       results.forEach((row: any) => {
-        const storyTags = JSON.parse(row.tags || '[]');
+        const storyTags = safeJsonParse(row.tags, []);
         storyTags.forEach((tag: string) => tags.add(tag));
       });
       return Array.from(tags);
@@ -377,7 +377,7 @@ export function registerInterviewHandlers() {
       );
       return results.map((row: any) => ({
         ...row,
-        tags: JSON.parse(row.tags || '[]'),
+        tags: safeJsonParse(row.tags, []),
       }));
     } catch (error) {
       console.error('interview:getMostUsedStories error:', error);

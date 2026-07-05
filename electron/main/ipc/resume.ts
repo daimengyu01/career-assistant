@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { getDb, queryAll, queryOne, executeRun, persist } from '../db';
+import { queryAll, queryOne, executeRun, persist, safeJsonParse } from '../db';
 
 // 简历相关IPC处理
 export function registerResumeHandlers() {
@@ -184,7 +184,7 @@ export function registerResumeHandlers() {
       const results = queryAll(sql, params);
       return results.map((row: any) => ({
         ...row,
-        keywords_injected: JSON.parse(row.keywords_injected || '[]'),
+        keywords_injected: safeJsonParse(row.keywords_injected, []),
       }));
     } catch (error) {
       console.error('resume:getGenerated error:', error);
@@ -206,7 +206,7 @@ export function registerResumeHandlers() {
       if (result) {
         return {
           ...result,
-          keywords_injected: JSON.parse((result as any).keywords_injected || '[]'),
+          keywords_injected: safeJsonParse((result as any).keywords_injected, []),
         };
       }
       return null;

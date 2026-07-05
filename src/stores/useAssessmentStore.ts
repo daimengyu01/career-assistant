@@ -26,8 +26,10 @@ export const useAssessmentStore = create<AssessmentState>((set) => ({
     try {
       const data = (await window.electronAPI?.getAssessments?.()) as AssessmentResult[] | undefined;
       set({ results: data || [], loading: false });
-    } catch {
+    } catch (error) {
+      console.error('Failed to load assessments:', error);
       set({ loading: false });
+      throw error;
     }
   },
 }));

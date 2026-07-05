@@ -7,7 +7,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import {
   IconArrowLeft, IconArrowRight, IconUpload, IconFileText,
-  IconCheck, IconSparkles, IconTrash, IconRefresh,
+  IconCheck, IconSparkles, IconTrash,
 } from '@tabler/icons-react';
 import { useUserStore } from '../../stores/useUserStore';
 

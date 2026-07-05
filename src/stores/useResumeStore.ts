@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { v4 as uuidv4 } from 'uuid';
 import { ResumeTemplate, GeneratedResume } from '../services/ai/AIServiceAdapter';
+import { useUserStore } from './useUserStore';
 
 interface ResumeState {
   // 简历模板
@@ -217,14 +218,22 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       
       const newResume: GeneratedResume = {
         id: uuidv4(),
-        user_id: 'current-user', // 应该从用户store获取
+        user_id: useUserStore.getState().profile?.id || 'default',
         job_listing_id: jobListingId,
         template_id: template.id,
         resume_content: resumeContent,
         keywords_injected: keywordsInjected,
         created_at: new Date().toISOString(),
       };
-      
+
+      // 持久化到后端
+      try {
+        await window.electronAPI.saveGeneratedResume(newResume);
+      } catch (persistErr) {
+        console.error('Failed to persist generated resume:', persistErr);
+        // 持久化失败不阻止本地显示
+      }
+
       set((state) => ({
         generatedResumes: [newResume, ...state.generatedResumes],
         currentResume: newResume,

@@ -462,13 +462,16 @@ export function persist() {
 export function queryAll(sql: string, params: unknown[] = []): Record<string, unknown>[] {
   if (!db) throw new Error('Database not initialized');
   const stmt = (db as any).prepare(sql);
-  stmt.bind(params);
-  const results: Record<string, unknown>[] = [];
-  while (stmt.step()) {
-    results.push(stmt.getAsObject());
+  try {
+    stmt.bind(params);
+    const results: Record<string, unknown>[] = [];
+    while (stmt.step()) {
+      results.push(stmt.getAsObject());
+    }
+    return results;
+  } finally {
+    stmt.free();
   }
-  stmt.free();
-  return results;
 }
 
 /**
@@ -478,13 +481,16 @@ export function queryAll(sql: string, params: unknown[] = []): Record<string, un
 export function queryOne(sql: string, params: unknown[] = []): Record<string, unknown> | undefined {
   if (!db) throw new Error('Database not initialized');
   const stmt = (db as any).prepare(sql);
-  stmt.bind(params);
-  let row: Record<string, unknown> | undefined;
-  if (stmt.step()) {
-    row = stmt.getAsObject();
+  try {
+    stmt.bind(params);
+    let row: Record<string, unknown> | undefined;
+    if (stmt.step()) {
+      row = stmt.getAsObject();
+    }
+    return row;
+  } finally {
+    stmt.free();
   }
-  stmt.free();
-  return row;
 }
 
 /**

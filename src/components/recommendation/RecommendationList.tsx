@@ -57,7 +57,7 @@ const RecommendationList: React.FC = () => {
         reasons.push('晋升机制较为明确');
       }
 
-      if (profile?.personality.mbti) {
+      if (profile?.personality?.mbti) {
         const mbti = profile.personality.mbti;
         if ((mbti.includes('E') || mbti.includes('N')) && company.industry === '互联网/科技') {
           score += 5;
@@ -132,7 +132,7 @@ const RecommendationList: React.FC = () => {
         setGenerating(false);
         return;
       }
-      if (window.electronAPI?.chatWithAI && profile && companies.length > 0) {
+      {
         const companyList = companies
           .map(
             (c) =>
@@ -142,7 +142,7 @@ const RecommendationList: React.FC = () => {
         const prompt = `你是一位资深职业规划专家。请基于以下用户信息和公司列表，为每家公司生成详细的职业推荐分析。
 
 用户信息：
-- MBTI性格：${profile.personality.mbti || '未知'}
+- MBTI性格：${profile.personality?.mbti || '未知'}
 - 兴趣方向：${profile.interests?.join('、') || '未知'}
 - 风险偏好：${profile.riskPreference || '未知'}
 
@@ -252,10 +252,6 @@ ${companyList}
           setRecommendations(generateRuleBasedRecommendations());
           setNotice('AI 返回格式无法解析，已使用规则匹配生成推荐');
         }
-      } else {
-        // AI 不可用，使用规则匹配并显示友好提示
-        setRecommendations(generateRuleBasedRecommendations());
-        setNotice('AI 功能暂不可用，已使用规则匹配生成推荐');
       }
     } catch (err) {
       // AI 调用失败，降级为规则匹配

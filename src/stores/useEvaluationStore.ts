@@ -1,9 +1,7 @@
 import { create } from 'zustand';
-import { v4 as uuidv4 } from 'uuid';
 import {
   EvaluationResult,
   EvaluationWeights,
-  EvaluationDimension,
   DEFAULT_EVALUATION_WEIGHTS,
 } from '../services/ai/AIServiceAdapter';
 import { evaluationEngine, EvaluationConfig, DEFAULT_EVALUATION_CONFIG } from '../services/ai/EvaluationEngine';
@@ -83,22 +81,29 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save evaluation:', error);
+      throw error;
     }
   },
   
   updateEvaluation: async (id, updates) => {
+    const current = get().evaluations.find((e) => e.id === id);
+    if (!current) return;
+    const updated = { ...current, ...updates };
     try {
+      // 调用后端 IPC 持久化（使用 saveEvaluation 做 upsert）
+      await window.electronAPI.saveEvaluation(updated);
       set((state) => ({
         evaluations: state.evaluations.map((e) =>
-          e.id === id ? { ...e, ...updates } : e
+          e.id === id ? updated : e
         ),
         currentEvaluation:
           state.currentEvaluation?.id === id
-            ? { ...state.currentEvaluation, ...updates }
+            ? updated
             : state.currentEvaluation,
       }));
     } catch (error) {
       console.error('Failed to update evaluation:', error);
+      throw error;
     }
   },
   
@@ -112,6 +117,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to delete evaluation:', error);
+      throw error;
     }
   },
   
@@ -192,7 +198,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
   },
   
   getRecommendedJobs: (threshold) => {
-    const { evaluations, config } = get();
+    const { evaluations } = get();
     return evaluationEngine.getRecommendedJobs(evaluations, threshold);
   },
   
@@ -207,6 +213,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       set({ evaluations: (data as EvaluationResult[]) || [] });
     } catch (error) {
       console.error('Failed to load evaluations:', error);
+      throw error;
     }
   },
   

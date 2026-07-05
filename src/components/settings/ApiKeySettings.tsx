@@ -62,7 +62,6 @@ const ApiKeySettings: React.FC = () => {
   const [fcApiKey, setFcApiKey] = useState('');
   const [fcEndpoint, setFcEndpoint] = useState('');
   const [fcCredits, setFcCredits] = useState<{ remaining: number | string; total: number | string; used: number | string } | null>(null);
-  const [fcLoading, setFcLoading] = useState(false);
   const [fcTesting, setFcTesting] = useState(false);
   const [fcTestResult, setFcTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   useEffect(() => {

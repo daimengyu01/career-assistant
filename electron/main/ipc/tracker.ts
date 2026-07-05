@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { getDb, queryAll, queryOne, executeRun, persist } from '../db';
+import { queryAll, queryOne, executeRun, persist } from '../db';
 
 // 申请跟踪相关IPC处理
 export function registerTrackerHandlers() {
@@ -224,7 +224,7 @@ export function registerTrackerHandlers() {
       ]);
       
       const csvContent = [headers, ...rows]
-        .map((row) => row.map((cell: string) => `"${cell}"`).join(','))
+        .map((row) => row.map((cell: string) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
         .join('\n');
       
       return csvContent;

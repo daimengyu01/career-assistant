@@ -237,11 +237,7 @@ export class AIServiceFactory {
 
 // OpenAI服务实现
 class OpenAIService implements IAIService {
-  private config: AIServiceConfig;
-
-  constructor(config: AIServiceConfig) {
-    this.config = config;
-  }
+  constructor(_config: AIServiceConfig) {}
 
   async evaluateJob(job: JobListing, profile: UserProfile, cv: string): Promise<EvaluationResult> {
     const prompt = this.buildEvaluationPrompt(job, profile, cv);

@@ -1,13 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Container, Title, Text, Stack, Button, Group, Card, Badge, Grid,
   NumberInput, Textarea, Alert, Tabs, Rating, Divider, Progress,
-  Anchor, Paper, ThemeIcon, SimpleGrid,
+  Anchor, ThemeIcon, SimpleGrid,
 } from '@mantine/core';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   IconArrowLeft, IconEdit, IconTrash, IconMapPin, IconCurrencyYen,
-  IconSparkles, IconExternalLink, IconBrain, IconCheck, IconX,
+  IconSparkles, IconExternalLink, IconBrain,
   IconBuilding, IconTrendingUp, IconShieldCheck, IconTarget,
 } from '@tabler/icons-react';
 import { useCompanyStore } from '../../stores/useCompanyStore';
@@ -59,7 +59,7 @@ export default function CompanyDetail() {
   }, [id, company]);
 
   const handleSave = async () => {
-    if (!id || !localCompany) return;
+    if (!id || Object.keys(localCompany).length === 0) return;
     setSaving(true);
     try { await updateCompany(id, localCompany as Company); setIsEditing(false); }
     catch { setError('保存失败'); }

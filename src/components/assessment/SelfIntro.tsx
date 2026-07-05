@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Title, Text, Textarea, Button, Group, Stack, Card, Alert, Select, NumberInput } from '@mantine/core';
+import { Container, Title, Text, Textarea, Button, Group, Stack, Card, Alert, Select } from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
-import { IconArrowLeft, IconArrowRight, IconUser } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react';
 import { useUserStore } from '../../stores/useUserStore';
 
 const templates = [
@@ -13,7 +13,6 @@ const templates = [
 
 const SelfIntro: React.FC = () => {
   const navigate = useNavigate();
-  const profile = useUserStore((s) => s.profile);
   const updateProfile = useUserStore((s) => s.updateProfile);
   const [identity, setIdentity] = useState<string | null>(null);
   const [intro, setIntro] = useState('');

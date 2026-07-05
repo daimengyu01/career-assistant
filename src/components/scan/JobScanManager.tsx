@@ -27,7 +27,6 @@ import {
   Anchor,
   Loader,
   MultiSelect,
-  rem,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
@@ -49,7 +48,6 @@ import {
   IconTag,
   IconBriefcase,
   IconAlertCircle,
-  IconCheck,
 } from '@tabler/icons-react';
 import { useJobScanStore, ScanConfig, JobListing } from '../../stores/useJobScanStore';
 import Loading from '../common/Loading';
@@ -342,12 +340,10 @@ const JobScanManager: React.FC = () => {
   const scanConfigs = useJobScanStore((s) => s.scanConfigs);
   const isScanning = useJobScanStore((s) => s.isScanning);
   const scanProgress = useJobScanStore((s) => s.scanProgress);
-  const filters = useJobScanStore((s) => s.filters);
   const deleteScanConfig = useJobScanStore((s) => s.deleteScanConfig);
   const startScan = useJobScanStore((s) => s.startScan);
   const stopScan = useJobScanStore((s) => s.stopScan);
   const loadFromBackend = useJobScanStore((s) => s.loadFromBackend);
-  const setFilters = useJobScanStore((s) => s.setFilters);
   const clearFilters = useJobScanStore((s) => s.clearFilters);
   const getFilteredJobs = useJobScanStore((s) => s.getFilteredJobs);
 

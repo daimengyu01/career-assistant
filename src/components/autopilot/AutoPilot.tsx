@@ -1,27 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   Container, Title, Text, Stack, Button, Group, Card, Badge,
   Progress, Alert, SimpleGrid, ThemeIcon, Divider, Paper,
-  Loader, Collapse, Code, ScrollArea, ActionIcon, Tooltip, Anchor,
+  Loader, Collapse, Code, ScrollArea, ActionIcon, Anchor,
 } from '@mantine/core';
 import { IconRocket, IconFileText, IconSearch, IconChartBar,
   IconFileDescription, IconMessageCircle, IconCheck, IconX,
-  IconPlayerPlay, IconRefresh, IconSparkles, IconListDetails,
-  IconPlayerStop, IconChevronDown, IconChevronUp, IconBrain,
-  IconRobot, IconClock, IconBuilding, IconExternalLink,
+  IconPlayerPlay, IconSparkles, IconListDetails,
+  IconPlayerStop, IconChevronDown, IconChevronUp,
+  IconRobot, IconBuilding, IconExternalLink,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../stores/useUserStore';
-import { useJobScanStore } from '../../stores/useJobScanStore';
 import { useEvaluationStore } from '../../stores/useEvaluationStore';
 import { useTrackerStore } from '../../stores/useTrackerStore';
 import { useInterviewStore } from '../../stores/useInterviewStore';
 import { useResumeStore } from '../../stores/useResumeStore';
 import { useCompanyStore } from '../../stores/useCompanyStore';
-import { useAutoPilotStore, type StepId, type LogEntry } from '../../stores/useAutoPilotStore';
+import { useAutoPilotStore, type StepId, type StepDef, type LogEntry } from '../../stores/useAutoPilotStore';
 import { JobStatus } from '../../services/ai/AIServiceAdapter';
 
-const STEP_ICONS: Record<StepId, React.ReactNode> = {
+const STEP_ICONS: Record<StepId, ReactNode> = {
   parse: <IconFileText size={20} />,
   search: <IconSearch size={20} />,
   evaluate: <IconChartBar size={20} />,
@@ -96,7 +96,6 @@ function LogItem({ entry }: { entry: LogEntry }) {
 
 export default function AutoPilot() {
   const navigate = useNavigate();
-  const profile = useUserStore((s) => s.profile);
   const selfIntro = useUserStore((s) => s.profile?.selfIntro) || '';
   const resumeText = useUserStore((s) => s.profile?.resumeText) || '';
   const ap = useAutoPilotStore();
@@ -117,24 +116,6 @@ export default function AutoPilot() {
       id: 'default', name: '求职者', age: 22, major: '计算机科学', personality: {}, interests: [], riskPreference: 'balanced',
     } as any;
     const cv = cp.resumeText || cp.selfIntro || '';
-
-    // 映射 UserProfile 到 AIServiceAdapter 期望的格式
-    const mappedProfile = {
-      id: cp.id || 'default',
-      name: cp.name || '求职者',
-      major: cp.major || '',
-      age: cp.age || 22,
-      education: cp.education || '',
-      personality_mbti: cp.personality?.mbti || '',
-      personality_extroversion: cp.personality?.extroversion ?? 50,
-      personality_openness: cp.personality?.openness ?? 50,
-      personality_conscientiousness: cp.personality?.conscientiousness ?? 50,
-      personality_agreeableness: cp.personality?.agreeableness ?? 50,
-      personality_neuroticism: cp.personality?.neuroticism ?? 50,
-      interests: Array.isArray(cp.interests) ? cp.interests : [],
-      career_goals: typeof cp.careerGoals === 'string' ? cp.careerGoals : JSON.stringify(cp.careerGoals || ''),
-      risk_preference: cp.riskPreference || 'balanced',
-    };
 
     let jobsFound = 0, jobsEvaluated = 0, topJobs = 0, tracksCreated = 0, resumesGenerated = 0, storiesGenerated = 0;
 
@@ -210,7 +191,7 @@ export default function AutoPilot() {
         const job = topJobList[i];
         ap.addLog({ stepId: 'evaluate', type: 'ai_call', title: `[${i + 1}/${topJobList.length}] 评估: ${job.title} @ ${job.company}`, toolName: 'evaluateJob' });
         try {
-          await useEvaluationStore.getState().evaluateJob(job, mappedProfile as any, cv);
+          await useEvaluationStore.getState().evaluateJob(job, cp, cv);
           jobsEvaluated++;
           ap.addLog({ stepId: 'evaluate', type: 'success', title: `${job.title} 评估完成` });
         } catch (e: any) {
@@ -285,6 +266,7 @@ export default function AutoPilot() {
             job_listing_id: rec.job_listing_id,
             job_title: job?.title || '未知职位', company: job?.company || '未知公司',
             status: JobStatus.EVALUATED, notes: `AI评估: ${rec.overall_letter} (${rec.overall_score.toFixed(1)})`,
+            status_history: [{ status: JobStatus.EVALUATED, timestamp: new Date().toISOString(), notes: '自动评估' }],
           });
           tracksCreated++;
           ap.addLog({ stepId: 'track', type: 'tool_call', title: `创建跟踪: ${job?.title || '未知'}`, toolName: 'tracker:save' });
@@ -359,7 +341,7 @@ export default function AutoPilot() {
   };
 
   const stepColor = (s: string) => s === 'running' ? 'blue' : s === 'done' ? 'green' : s === 'error' ? 'red' : 'gray';
-  const stepIcon = (step: any) => step.status === 'running' ? <Loader size={20} /> : step.status === 'done' ? <IconCheck size={20} /> : step.status === 'error' ? <IconX size={20} /> : STEP_ICONS[step.id];
+  const stepIcon = (step: StepDef) => step.status === 'running' ? <Loader size={20} /> : step.status === 'done' ? <IconCheck size={20} /> : step.status === 'error' ? <IconX size={20} /> : STEP_ICONS[step.id];
 
   return (
     <Container size="lg" py="xl">

@@ -40,9 +40,17 @@ export function registerCompanyHandlers() {
       if (!data?.industry?.trim()) throw new Error('行业必填');
       if (!data?.location?.city?.trim()) throw new Error('城市必填');
       const id = data.id || uuidv4();
+      // 使用 ON CONFLICT 保留未在 INSERT 中指定的列（如 regional_score, company_type, analysis_result, created_at）
       executeRun(
-        `INSERT OR REPLACE INTO companies (id, name, industry, scale, funding_stage, location_city, location_district, stability_score, promotion_clarity, tags, description, source, url, ai_analysis)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO companies (id, name, industry, scale, funding_stage, location_city, location_district, stability_score, promotion_clarity, tags, description, source, url, ai_analysis)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name=excluded.name, industry=excluded.industry, scale=excluded.scale,
+           funding_stage=excluded.funding_stage, location_city=excluded.location_city,
+           location_district=excluded.location_district, stability_score=excluded.stability_score,
+           promotion_clarity=excluded.promotion_clarity, tags=excluded.tags,
+           description=excluded.description, source=excluded.source, url=excluded.url,
+           ai_analysis=excluded.ai_analysis`,
         [
           id,
           data.name,

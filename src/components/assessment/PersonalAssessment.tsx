@@ -65,7 +65,7 @@ const PersonalAssessment: React.FC = () => {
           }
         >
           <Text size="sm">
-            MBTI: <Text span fw={500}>{profile.personality.mbti || '未测试'}</Text>
+            MBTI: <Text span fw={500}>{profile.personality?.mbti || '未测试'}</Text>
           </Text>
           <Text size="sm">
             风险偏好: <Text span fw={500}>{profile.riskPreference || '未设置'}</Text>

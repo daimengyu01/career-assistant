@@ -40,6 +40,8 @@ export const useUserStore = create<UserState>((set, get) => ({
       try {
         await window.electronAPI.saveProfile(updated);
       } catch (e) {
+        // 回滚到之前的值
+        set({ profile: current });
         console.error('Failed to persist profile to backend:', e);
         throw e;
       }
@@ -54,6 +56,7 @@ export const useUserStore = create<UserState>((set, get) => ({
       }
     } catch (e) {
       console.error('Failed to load profile from backend:', e);
+      throw e;
     }
   },
 }));

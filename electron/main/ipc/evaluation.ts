@@ -1,21 +1,26 @@
 import { ipcMain } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { queryAll, queryOne, executeRun, persist } from '../db';
+import { queryAll, queryOne, executeRun, persist, safeJsonParse } from '../db';
 
-/** 将 camelCase 的 EvaluationResult 转为数据库行 */
+/** 将 EvaluationResult（兼容 camelCase 和 snake_case）转为数据库行 */
 function toRow(data: any, id: string, now: string) {
+  // 兼容 camelCase 和 snake_case 两种输入
+  const userId = data.userId || data.user_id || 'default';
+  const jobListingId = data.jobListingId || data.job_listing_id || null;
+  const overallScore = data.overallScore ?? data.overall_score ?? 0;
+  const overallLetter = data.overallLetter || data.overall_letter || 'F';
   return {
     id,
-    user_id: data.user_id || 'default',
-    job_listing_id: data.job_listing_id || null,
-    overall_score: data.overall_score ?? 0,
-    overall_letter: data.overall_letter || 'F',
+    user_id: userId,
+    job_listing_id: jobListingId,
+    overall_score: overallScore,
+    overall_letter: overallLetter,
     dimensions: JSON.stringify(data.dimensions || []),
     summary: data.summary || null,
     strengths: JSON.stringify(data.strengths || []),
     weaknesses: JSON.stringify(data.weaknesses || []),
     recommendations: JSON.stringify(data.recommendations || []),
-    interview_prep: JSON.stringify(data.interview_prep || []),
+    interview_prep: JSON.stringify(data.interviewPrep || data.interview_prep || []),
     created_at: now,
   };
 }
@@ -25,23 +30,25 @@ function fromRow(row: any) {
   if (!row) return null;
   return {
     id: row.id,
-    user_id: row.user_id,
-    job_listing_id: row.job_listing_id,
-    overall_score: row.overall_score ?? 0,
-    overall_letter: row.overall_letter || 'F',
+    userId: row.user_id,
+    jobId: row.job_listing_id,
+    overallScore: row.overall_score ?? 0,
+    overallLetter: row.overall_letter || 'F',
     dimensions: safeJsonParse(row.dimensions, []),
     summary: row.summary || '',
     strengths: safeJsonParse(row.strengths, []),
     weaknesses: safeJsonParse(row.weaknesses, []),
     recommendations: safeJsonParse(row.recommendations, []),
+    interviewPrep: safeJsonParse(row.interview_prep, []),
+    createdAt: row.created_at,
+    // 保留 snake_case 别名以兼容旧前端代码
+    user_id: row.user_id,
+    job_listing_id: row.job_listing_id,
+    overall_score: row.overall_score ?? 0,
+    overall_letter: row.overall_letter || 'F',
     interview_prep: safeJsonParse(row.interview_prep, []),
     created_at: row.created_at,
   };
-}
-
-function safeJsonParse(s: string | null | undefined, fallback: any) {
-  if (!s) return fallback;
-  try { return JSON.parse(s); } catch { return fallback; }
 }
 
 export function registerEvaluationHandlers() {
@@ -76,14 +83,17 @@ export function registerEvaluationHandlers() {
       let sql = 'SELECT * FROM evaluation_results';
       const params: any[] = [];
 
-      if (filters?.user_id) {
+      const userId = filters?.userId || filters?.user_id;
+      const jobId = filters?.jobListingId || filters?.job_listing_id;
+
+      if (userId) {
         sql += ' WHERE user_id = ?';
-        params.push(filters.user_id);
+        params.push(userId);
       }
-      if (filters?.job_listing_id) {
+      if (jobId) {
         sql += params.length ? ' AND' : ' WHERE';
         sql += ' job_listing_id = ?';
-        params.push(filters.job_listing_id);
+        params.push(jobId);
       }
 
       sql += ' ORDER BY created_at DESC';

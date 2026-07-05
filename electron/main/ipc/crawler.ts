@@ -110,7 +110,12 @@ export function registerCrawlerHandlers() {
       return searchCustom(source, query);
     }
     if (source.type === 'firecrawl') {
-      return searchWithFirecrawl(query);
+      const fcKey = store.store.firecrawlApiKey;
+      if (fcKey) {
+        return searchWithFirecrawl(query);
+      }
+      // Firecrawl 未配置 API Key，回退到 AI 搜索
+      return aiSearchJobs(query);
     }
 
     throw new Error(`不支持的搜索源类型: ${source.type}`);
@@ -512,6 +517,8 @@ async function searchCustom(source: SearchSource, query: string) {
 
 /** 简单的 CSV 解析器，支持双引号包裹的字段 */
 function parseCsv(text: string): Array<Record<string, unknown>> {
+  // 去除 UTF-8 BOM
+  text = text.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let current: string[] = [];
   let field = '';

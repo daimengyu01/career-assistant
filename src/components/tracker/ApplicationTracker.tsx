@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Container,
-  Title,
   Text,
   Button,
   Group,
@@ -15,7 +14,6 @@ import {
   Modal,
   Tooltip,
   SimpleGrid,
-  Stack,
   Box,
   Pagination,
   Alert,
@@ -33,7 +31,7 @@ import {
   IconFilter,
 } from '@tabler/icons-react';
 import { useTrackerStore, ApplicationRecord } from '../../stores/useTrackerStore';
-import { JobStatus, STATUS_FLOW } from '../../services/ai/AIServiceAdapter';
+import { JobStatus } from '../../services/ai/AIServiceAdapter';
 import ApplicationDetail from './ApplicationDetail';
 import ApplicationForm from './ApplicationForm';
 import KanbanView from './KanbanView';
@@ -44,7 +42,6 @@ const ROWS_PER_PAGE = 10;
 
 const ApplicationTracker: React.FC = () => {
   const {
-    applications,
     currentApplication,
     viewMode,
     filters,
@@ -145,7 +142,7 @@ const ApplicationTracker: React.FC = () => {
       [JobStatus.OFFER]: 'green',
       [JobStatus.ACCEPTED]: 'lime',
       [JobStatus.REJECTED]: 'red',
-      [JobStatus.WITHDRAWN]: 'brown',
+      [JobStatus.WITHDRAWN]: 'gray',
     };
     return colors[status] || 'gray';
   };
@@ -378,7 +375,6 @@ const ApplicationTracker: React.FC = () => {
           {viewMode === 'kanban' && (
             <KanbanView
               applications={filteredApplications}
-              onStatusChange={handleStatusChange}
               onView={setCurrentApplication}
               onEdit={handleEditApplication}
               onDelete={handleDeleteApplication}

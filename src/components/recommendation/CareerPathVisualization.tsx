@@ -1,14 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Container, Title, Text, Stack, Card, Badge, Group, Timeline, Alert,
-  Button, Textarea, Loader, Collapse, ThemeIcon, Divider, SimpleGrid,
-  Paper, ScrollArea, Tooltip, ActionIcon,
+  Button, Textarea, Loader, ThemeIcon, Divider, SimpleGrid, Paper,
 } from '@mantine/core';
 import {
   IconBriefcase, IconTrendingUp, IconStar, IconTarget, IconSchool,
-  IconSend, IconChevronDown, IconChevronUp, IconAlertTriangle, IconRobot,
-  IconClock, IconCurrency, IconMapPin, IconBuilding, IconUsers, IconBrain,
-  IconRoute, IconSparkles, IconCheck, IconX,
+  IconSend, IconAlertTriangle, IconRobot,
+  IconClock, IconCurrency, IconBuilding, IconUsers, IconBrain,
+  IconRoute, IconSparkles, IconX,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../stores/useUserStore';
@@ -54,7 +53,6 @@ export default function CareerPathVisualization() {
   const [answers, setAnswers] = useState<Record<number, { text: string; loading: boolean }>>({});
 
   const mbtiResult = assessmentResults.find((r) => r.type === 'mbti');
-  const interestResult = assessmentResults.find((r) => r.type === 'interest');
 
   const addLog = (entry: AILogEntry) => setLogs(prev => [...prev, entry]);
 
@@ -76,11 +74,11 @@ export default function CareerPathVisualization() {
       const major = profile.major || '未知专业';
       const education = profile.education || '本科';
       const name = profile.name || '用户';
-      const selfIntro = (profile as any).selfIntro || '';
+      const selfIntro = profile.selfIntro || '';
       const interests = Array.isArray(profile.interests) ? profile.interests.join('、') : '未知';
-      const careerGoals = (profile as any).careerGoals || '未知';
+      const careerGoals = profile.careerGoals || '未知';
       const mbti = (mbtiResult?.data as any)?.type || '未知';
-      const resumeText = (profile as any).resumeText || '';
+      const resumeText = profile.resumeText || '';
 
       addLog(createLogEntry('info', `开始生成职业路径：${name}，${age}岁，${major}，${education}`));
 
@@ -208,7 +206,7 @@ ${resumeText ? `- 简历摘要：${resumeText.slice(0, 500)}` : ''}
     if (profile && !careerPath && !loading) {
       generateCareerPath();
     }
-  }, []);
+  }, [profile]);
 
   const stageColors = ['blue', 'cyan', 'teal', 'green', 'lime', 'yellow', 'orange', 'red'];
   const stageIcons = [

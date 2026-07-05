@@ -53,7 +53,7 @@ const statusColors: Record<string, string> = {
   offer: 'green',
   accepted: 'lime',
   rejected: 'red',
-  withdrawn: 'brown',
+  withdrawn: 'gray',
 };
 
 const mainStatuses = [
@@ -179,14 +179,14 @@ const StatsDashboard: React.FC<StatsDashboardProps> = ({ stats }) => {
             </Group>
             <Group justify="space-between">
               <Group>
-                <ThemeIcon variant="light" color="brown" size="lg" radius="md">
+                <ThemeIcon variant="light" color="gray" size="lg" radius="md">
                   <IconCalendar size={22} stroke={1.5} />
                 </ThemeIcon>
                 <Text size="sm" c="dimmed">
                   主动撤回数量
                 </Text>
               </Group>
-              <Text size="xl" fw={700} c="brown">
+              <Text size="xl" fw={700} c="gray">
                 {withdrawnCount}
               </Text>
             </Group>

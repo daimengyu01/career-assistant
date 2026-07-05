@@ -58,6 +58,17 @@ const ApplicationForm: React.FC<ApplicationFormProps> = ({
         contact_email: application.contact_email || '',
         follow_up_date: application.follow_up_date || '',
       });
+    } else {
+      // application 为 null 时重置表单（从编辑切换到新增）
+      setFormData({
+        job_title: '',
+        company: '',
+        status: JobStatus.DISCOVERED,
+        notes: '',
+        contact_person: '',
+        contact_email: '',
+        follow_up_date: '',
+      });
     }
   }, [application]);
 

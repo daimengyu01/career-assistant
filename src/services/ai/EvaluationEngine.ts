@@ -1,4 +1,3 @@
-import { v4 as uuidv4 } from 'uuid';
 import {
   JobListing,
   UserProfile,
@@ -103,6 +102,7 @@ export class EvaluationEngine {
 
   /**
    * 计算行业匹配度（基于霍兰德兴趣）
+   * 返回 0-5 范围的分数（与 AI 返回的维度分数比例尺一致）
    */
   private calculateIndustryMatch(profile: UserProfile, job: JobListing): number {
     const interests = profile.interests || [];
@@ -119,7 +119,7 @@ export class EvaluationEngine {
       '现实型(I)': ['工程', '技术', '制造', '维修', '建筑', '操作'],
     };
 
-    let matchScore = 50; // 基础分
+    let matchScore = 2.5; // 基础分 2.5/5
 
     // 检查兴趣与职位匹配
     for (const interest of interests) {
@@ -129,22 +129,24 @@ export class EvaluationEngine {
           jobTags.some(tag => tag.includes(keyword)) ||
           jobDescription.includes(keyword)
         ) {
-          matchScore += 10;
+          matchScore += 0.5;
           break;
         }
       }
     }
 
-    return Math.min(100, Math.max(0, matchScore));
+    // 映射到 0-5 范围
+    return Math.min(5, Math.max(0, matchScore));
   }
 
   /**
    * 计算文化匹配度（基于五大人格）
+   * 返回 0-5 范围的分数（与 AI 返回的维度分数比例尺一致）
    */
   private calculateCultureMatch(profile: UserProfile, job: JobListing): number {
     const jobDescription = (job.description || '').toLowerCase();
     const jobTags = job.tags || [];
-    let matchScore = 50;
+    let matchScore = 2.5; // 基础分 2.5/5
 
     // 开放性高 -> 创新、创业公司
     if (profile.personality_openness && profile.personality_openness > 70) {
@@ -153,7 +155,7 @@ export class EvaluationEngine {
         jobDescription.includes('创新') ||
         jobDescription.includes('创业')
       ) {
-        matchScore += 15;
+        matchScore += 0.75;
       }
     }
 
@@ -164,7 +166,7 @@ export class EvaluationEngine {
         jobDescription.includes('稳定') ||
         jobDescription.includes('规范')
       ) {
-        matchScore += 15;
+        matchScore += 0.75;
       }
     }
 
@@ -175,7 +177,7 @@ export class EvaluationEngine {
         jobDescription.includes('沟通') ||
         jobDescription.includes('团队')
       ) {
-        matchScore += 10;
+        matchScore += 0.5;
       }
     }
 
@@ -186,11 +188,12 @@ export class EvaluationEngine {
         jobDescription.includes('服务') ||
         jobDescription.includes('客户')
       ) {
-        matchScore += 10;
+        matchScore += 0.5;
       }
     }
 
-    return Math.min(100, Math.max(0, matchScore));
+    // 映射到 0-5 范围
+    return Math.min(5, Math.max(0, matchScore));
   }
 
   /**
@@ -217,14 +220,44 @@ export class EvaluationEngine {
 
   /**
    * 计算总体分数
+   * 优先使用用户配置的权重，AI 返回的权重作为回退
    */
   private calculateOverallScore(dimensions: EvaluationDimension[]): number {
     let totalWeight = 0;
     let weightedSum = 0;
 
+    // 维度中文名到权重 key 的映射
+    const dimNameToWeightKey: Record<string, string> = {
+      '技能匹配': 'skill_match',
+      '技能匹配度': 'skill_match',
+      '层级匹配': 'level_fit',
+      '层级适配': 'level_fit',
+      '薪资竞争力': 'salary_competitiveness',
+      '薪资': 'salary_competitiveness',
+      '公司质量': 'company_quality',
+      '地点': 'location',
+      '地理位置': 'location',
+      '行业匹配': 'industry_match',
+      '行业匹配度': 'industry_match',
+      '文化匹配': 'culture_fit',
+      '文化匹配度': 'culture_fit',
+      '成长潜力': 'growth_potential',
+      '发展空间': 'growth_potential',
+      '工作生活平衡': 'work_life_balance',
+      '工作与生活平衡': 'work_life_balance',
+      '个人偏好': 'personal_preference',
+      '个人意向': 'personal_preference',
+    };
+
     for (const dim of dimensions) {
-      weightedSum += dim.score * dim.weight;
-      totalWeight += dim.weight;
+      // 优先使用用户配置的权重
+      const weightKey = dimNameToWeightKey[dim.name];
+      let weight = dim.weight;
+      if (weightKey && (this.config.weights as unknown as Record<string, number>)[weightKey] !== undefined) {
+        weight = (this.config.weights as unknown as Record<string, number>)[weightKey];
+      }
+      weightedSum += dim.score * weight;
+      totalWeight += weight;
     }
 
     return totalWeight > 0 ? weightedSum / totalWeight : 0;
@@ -234,9 +267,15 @@ export class EvaluationEngine {
    * 分数转等级
    */
   private scoreToLetter(score: number): string {
-    for (const [letter, range] of Object.entries(SCORE_LETTER_MAP)) {
-      if (score >= range.min && score <= range.max) {
-        return letter;
+    const entries = Object.entries(SCORE_LETTER_MAP);
+    for (let i = 0; i < entries.length; i++) {
+      const [letter, range] = entries[i];
+      const isLast = i === entries.length - 1;
+      // 最后一个区间用闭区间，其余用左闭右开
+      if (isLast) {
+        if (score >= range.min && score <= range.max) return letter;
+      } else {
+        if (score >= range.min && score < range.max) return letter;
       }
     }
     return 'F';
@@ -258,11 +297,26 @@ export class EvaluationEngine {
       try {
         const result = await this.evaluateJob(jobs[i], profile, cv);
         results.push(result);
-        onProgress?.(i + 1, total);
       } catch (error) {
         console.error(`Failed to evaluate job ${jobs[i].id}:`, error);
-        // 继续评估其他职位
+        // 失败时插入占位结果，保持与 jobs 数组一一对应
+        results.push({
+          id: `eval-failed-${jobs[i].id}-${Date.now()}`,
+          jobId: jobs[i].id,
+          jobTitle: jobs[i].title,
+          company: jobs[i].company,
+          overallScore: 0,
+          overallLetter: 'F',
+          dimensions: [],
+          summary: '评估失败: ' + (error as Error).message,
+          strengths: [],
+          weaknesses: [],
+          recommendations: [],
+          interviewPrep: [],
+          createdAt: new Date().toISOString(),
+        } as unknown as EvaluationResult);
       }
+      onProgress?.(i + 1, total);
     }
 
     return results;

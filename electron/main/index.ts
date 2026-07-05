@@ -39,7 +39,7 @@ app.on('second-instance', () => {
   }
 });
 
-const isDev = true;
+const isDev = !app.isPackaged;
 
 function createMenu() {
   const template: Electron.MenuItemConstructorOptions[] = [

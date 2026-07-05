@@ -21,7 +21,6 @@ import { JobStatus } from '../../services/ai/AIServiceAdapter';
 
 interface KanbanViewProps {
   applications: ApplicationRecord[];
-  onStatusChange: (id: string, newStatus: JobStatus) => void;
   onView: (application: ApplicationRecord) => void;
   onEdit: (application: ApplicationRecord) => void;
   onDelete: (id: string) => void;
@@ -29,7 +28,6 @@ interface KanbanViewProps {
 
 const KanbanView: React.FC<KanbanViewProps> = ({
   applications,
-  onStatusChange,
   onView,
   onEdit,
   onDelete,
@@ -45,7 +43,7 @@ const KanbanView: React.FC<KanbanViewProps> = ({
       [JobStatus.OFFER]: 'green',
       [JobStatus.ACCEPTED]: 'lime',
       [JobStatus.REJECTED]: 'red',
-      [JobStatus.WITHDRAWN]: 'brown',
+      [JobStatus.WITHDRAWN]: 'gray',
     };
     return colors[status] || 'gray';
   };

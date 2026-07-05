@@ -1,19 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Container, Title, Text, Textarea, Button, Group, Stack, SimpleGrid,
-  Paper, Select, Card, Badge, ActionIcon, Divider, Progress, Alert,
-  Modal, ScrollArea, Tooltip, Tabs, FileInput, Loader, ThemeIcon, Collapse, Code,
+  Paper, Card, Badge, ActionIcon, Progress, Alert,
+  Modal, ScrollArea, Tooltip, Tabs, FileInput, Loader, ThemeIcon,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconTemplate, IconFileText, IconSparkles, IconEye, IconTrash,
-  IconDownload, IconRefresh, IconAlertCircle, IconCheck, IconClock,
-  IconTags, IconPencil, IconList, IconPlus, IconCopy, IconUpload,
-  IconRobot, IconChevronDown, IconChevronUp,
+  IconAlertCircle, IconCheck, IconClock,
+  IconTags, IconPencil, IconList, IconUpload,
 } from '@tabler/icons-react';
 import { useResumeStore } from '../../stores/useResumeStore';
 import { useUserStore } from '../../stores/useUserStore';
-import type { ResumeTemplate, GeneratedResume } from '../../services/ai/AIServiceAdapter';
 import AIActivityLog from '../common/AIActivityLog';
 import type { AILogEntry } from '../common/AIActivityLog';
 import { createLogEntry } from '../common/AIActivityLog';
@@ -21,9 +19,9 @@ import { createLogEntry } from '../common/AIActivityLog';
 export default function ResumeGenerator() {
   const {
     templates, generatedResumes, baseResume, isGenerating, generationProgress,
-    generationError, currentTemplate, currentResume,
+    generationError, currentTemplate,
     setBaseResume, generateResume, previewResume, loadFromBackend,
-    setCurrentTemplate, deleteGeneratedResume, exportResume,
+    setCurrentTemplate, deleteGeneratedResume,
     getTemplateList, getDefaultTemplate,
   } = useResumeStore();
 

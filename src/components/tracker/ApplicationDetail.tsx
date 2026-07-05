@@ -19,7 +19,6 @@ import {
   IconUser,
   IconCalendar,
   IconBuilding,
-  IconBriefcase,
 } from '@tabler/icons-react';
 import { ApplicationRecord } from '../../stores/useTrackerStore';
 import { JobStatus, STATUS_FLOW } from '../../services/ai/AIServiceAdapter';
@@ -53,7 +52,7 @@ const STATUS_COLORS: Record<string, string> = {
   [JobStatus.OFFER]: 'green',
   [JobStatus.ACCEPTED]: 'lime',
   [JobStatus.REJECTED]: 'red',
-  [JobStatus.WITHDRAWN]: 'brown',
+  [JobStatus.WITHDRAWN]: 'gray',
 };
 
 const ApplicationDetail: React.FC<ApplicationDetailProps> = ({

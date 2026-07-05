@@ -139,9 +139,14 @@ const MBTIQuestionnaire: React.FC = () => {
       if (profile) {
         useUserStore.getState().updateProfile({
           personality: {
-            ...profile.personality,
             mbti: result.mbtiType,
+            extroversion: profile.personality?.extroversion ?? profile.personality_extroversion ?? 50,
+            openness: profile.personality?.openness ?? profile.personality_openness ?? 50,
+            conscientiousness: profile.personality?.conscientiousness ?? profile.personality_conscientiousness ?? 50,
+            agreeableness: profile.personality?.agreeableness ?? profile.personality_agreeableness ?? 50,
+            neuroticism: profile.personality?.neuroticism ?? profile.personality_neuroticism ?? 50,
           },
+          personality_mbti: result.mbtiType,
         });
       }
 

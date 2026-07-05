@@ -52,9 +52,10 @@ export function registerFirecrawlHandlers() {
   // 获取额度信息
   ipcMain.handle('firecrawl:getCredits', async () => {
     try {
-      const client = await getFirecrawlClient();
+      const apiKey = store.store.firecrawlApiKey;
+      if (!apiKey) throw new Error('未配置 Firecrawl API Key');
       const response = await fetch('https://api.firecrawl.dev/v1/team/credit-usage', {
-        headers: { Authorization: `Bearer ${store.store.firecrawlApiKey}` },
+        headers: { Authorization: `Bearer ${apiKey}` },
       });
       if (!response.ok) {
         // 旧版 API 兼容

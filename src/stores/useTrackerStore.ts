@@ -146,8 +146,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     
     const validStatuses = STATUS_FLOW[application.status] || [];
     if (!validStatuses.includes(newStatus)) {
-      console.error(`Invalid status transition: ${application.status} -> ${newStatus}`);
-      return;
+      throw new Error(`不允许的状态转换: ${application.status} -> ${newStatus}`);
     }
     
     try {
@@ -224,6 +223,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       set({ applications: (data as ApplicationRecord[]) || [] });
     } catch (error) {
       console.error('Failed to load applications:', error);
+      throw error;
     }
   },
   
@@ -291,7 +291,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     ]);
     
     const csvContent = [headers, ...rows]
-      .map((row) => row.map((cell) => `"${cell}"`).join(','))
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
       .join('\n');
     
     return csvContent;

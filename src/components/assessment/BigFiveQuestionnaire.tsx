@@ -84,7 +84,7 @@ const BigFiveQuestionnaire: React.FC = () => {
     const percentages = {
       openness: Math.round((scores.O / 30) * 100),
       conscientiousness: Math.round((scores.C / 30) * 100),
-      extraversion: Math.round((scores.E / 30) * 100),
+      extroversion: Math.round((scores.E / 30) * 100),
       agreeableness: Math.round((scores.A / 30) * 100),
       neuroticism: Math.round((scores.N / 30) * 100),
     };
@@ -112,7 +112,7 @@ const BigFiveQuestionnaire: React.FC = () => {
       let aiInsights: string | undefined;
       try {
         if (window.electronAPI?.chatWithAI) {
-          const dimensionDesc = `开放性:${result.dimensions.openness}%, 尽责性:${result.dimensions.conscientiousness}%, 外向性:${result.dimensions.extraversion}%, 宜人性:${result.dimensions.agreeableness}%, 神经质:${result.dimensions.neuroticism}%`;
+          const dimensionDesc = `开放性:${result.dimensions.openness}%, 尽责性:${result.dimensions.conscientiousness}%, 外向性:${result.dimensions.extroversion}%, 宜人性:${result.dimensions.agreeableness}%, 神经质:${result.dimensions.neuroticism}%`;
           const prompt = `你是一位职业规划专家。用户完成了大五人格测评，结果如下：${dimensionDesc}。请用中文分析：1. 该人格特质的职业优势 2. 适合的职业方向 3. 需要注意的短板。请用 JSON 格式返回：{"strengths": [...], "careers": [...], "cautions": [...]}`;
           const aiResponse = await window.electronAPI.chatWithAI([
             { role: 'user', content: prompt },
@@ -149,9 +149,18 @@ const BigFiveQuestionnaire: React.FC = () => {
       if (profile) {
         useUserStore.getState().updateProfile({
           personality: {
-            ...profile.personality,
-            ...result.dimensions,
+            mbti: profile.personality?.mbti ?? profile.personality_mbti ?? null,
+            extroversion: result.dimensions.extroversion,
+            openness: result.dimensions.openness,
+            conscientiousness: result.dimensions.conscientiousness,
+            agreeableness: result.dimensions.agreeableness,
+            neuroticism: result.dimensions.neuroticism,
           },
+          personality_openness: result.dimensions.openness,
+          personality_conscientiousness: result.dimensions.conscientiousness,
+          personality_extroversion: result.dimensions.extroversion,
+          personality_agreeableness: result.dimensions.agreeableness,
+          personality_neuroticism: result.dimensions.neuroticism,
         });
       }
 
