@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Container, Title, Text, Stack, Button, Group, Card, Badge,
   Progress, Alert, SimpleGrid, ThemeIcon, Divider, Paper,
-  Loader, Collapse, Code, ScrollArea, ActionIcon, Tooltip,
+  Loader, Collapse, Code, ScrollArea, ActionIcon, Tooltip, Anchor,
 } from '@mantine/core';
-import {
-  IconRocket, IconFileText, IconSearch, IconChartBar,
+import { IconRocket, IconFileText, IconSearch, IconChartBar,
   IconFileDescription, IconMessageCircle, IconCheck, IconX,
   IconPlayerPlay, IconRefresh, IconSparkles, IconListDetails,
   IconPlayerStop, IconChevronDown, IconChevronUp, IconBrain,
-  IconRobot, IconClock, IconBuilding,
+  IconRobot, IconClock, IconBuilding, IconExternalLink,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../stores/useUserStore';
@@ -61,7 +60,18 @@ function LogItem({ entry }: { entry: LogEntry }) {
       </Group>
       <Collapse in={expanded}>
         <div style={{ marginLeft: 60, marginTop: 4 }}>
-          {entry.detail && <Text size="xs" c="dimmed" mb={4}>{entry.detail}</Text>}
+          {entry.detail && (
+            <div style={{ marginBottom: 4 }}>
+              <Text size="xs" c="dimmed" mb={2}>详情：</Text>
+              {entry.detail.startsWith('http') ? (
+                <Anchor href={entry.detail} target="_blank" size="xs" style={{ wordBreak: 'break-all' }}>
+                  <Group gap={4}><IconExternalLink size={12} /><Text size="xs">{entry.detail}</Text></Group>
+                </Anchor>
+              ) : (
+                <Text size="xs" c="dimmed">{entry.detail}</Text>
+              )}
+            </div>
+          )}
           {entry.prompt && (
             <div style={{ marginBottom: 4 }}>
               <Text size="xs" fw={600} c="violet">📤 发送给 AI 的 Prompt：</Text>
@@ -102,10 +112,29 @@ export default function AutoPilot() {
     pipelineRef.current = true;
 
     await useUserStore.getState().loadFromBackend();
-    const cp = useUserStore.getState().profile || {
+    const rawProfile = useUserStore.getState().profile;
+    const cp = rawProfile || {
       id: 'default', name: '求职者', age: 22, major: '计算机科学', personality: {}, interests: [], riskPreference: 'balanced',
     } as any;
     const cv = cp.resumeText || cp.selfIntro || '';
+
+    // 映射 UserProfile 到 AIServiceAdapter 期望的格式
+    const mappedProfile = {
+      id: cp.id || 'default',
+      name: cp.name || '求职者',
+      major: cp.major || '',
+      age: cp.age || 22,
+      education: cp.education || '',
+      personality_mbti: cp.personality?.mbti || '',
+      personality_extroversion: cp.personality?.extroversion ?? 50,
+      personality_openness: cp.personality?.openness ?? 50,
+      personality_conscientiousness: cp.personality?.conscientiousness ?? 50,
+      personality_agreeableness: cp.personality?.agreeableness ?? 50,
+      personality_neuroticism: cp.personality?.neuroticism ?? 50,
+      interests: Array.isArray(cp.interests) ? cp.interests : [],
+      career_goals: typeof cp.careerGoals === 'string' ? cp.careerGoals : JSON.stringify(cp.careerGoals || ''),
+      risk_preference: cp.riskPreference || 'balanced',
+    };
 
     let jobsFound = 0, jobsEvaluated = 0, topJobs = 0, tracksCreated = 0, resumesGenerated = 0, storiesGenerated = 0;
 
@@ -147,6 +176,12 @@ export default function AutoPilot() {
           if (Array.isArray(results)) {
             allJobs = [...allJobs, ...results];
             ap.addLog({ stepId: 'search', type: 'success', title: `"${query}" 找到 ${results.length} 个岗位` });
+            // 显示前3个岗位的来源
+            for (const r of results.slice(0, 3)) {
+              const rj = r as any;
+              const sourceLabel = rj.source === 'firecrawl' ? 'Firecrawl' : rj.source === 'ai_search' ? 'AI搜索' : rj.source || '未知';
+              ap.addLog({ stepId: 'search', type: 'info', title: `  → ${rj.title} @ ${rj.company} [来源: ${sourceLabel}]`, detail: rj.url || '' });
+            }
           }
         } catch (e: any) {
           ap.addLog({ stepId: 'search', type: 'warning', title: `"${query}" 搜索失败: ${e.message || e}` });
@@ -175,7 +210,7 @@ export default function AutoPilot() {
         const job = topJobList[i];
         ap.addLog({ stepId: 'evaluate', type: 'ai_call', title: `[${i + 1}/${topJobList.length}] 评估: ${job.title} @ ${job.company}`, toolName: 'evaluateJob' });
         try {
-          await useEvaluationStore.getState().evaluateJob(job, cp, cv);
+          await useEvaluationStore.getState().evaluateJob(job, mappedProfile as any, cv);
           jobsEvaluated++;
           ap.addLog({ stepId: 'evaluate', type: 'success', title: `${job.title} 评估完成` });
         } catch (e: any) {

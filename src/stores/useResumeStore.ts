@@ -135,6 +135,7 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save generated resume:', error);
+      throw error;
     }
   },
   

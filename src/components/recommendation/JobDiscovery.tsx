@@ -53,6 +53,8 @@ const SOURCE_BADGE: Record<string, { label: string; color: string }> = {
   crawler: { label: '爬虫', color: 'orange' },
   manual: { label: '手动', color: 'blue' },
   api: { label: 'API', color: 'green' },
+  firecrawl: { label: '🔥 Firecrawl', color: 'red' },
+  ai_search: { label: '🤖 AI搜索', color: 'violet' },
 };
 
 function sourceBadge(source: string) {
@@ -490,8 +492,8 @@ export default function JobDiscovery() {
                       ))}
                     </Group>
                   )}
-                  {job.url && (
-                    <Group gap="xs">
+                  <Group gap="xs" mt={4}>
+                    {job.url ? (
                       <Button
                         component="a"
                         href={job.url}
@@ -499,34 +501,35 @@ export default function JobDiscovery() {
                         rel="noreferrer"
                         variant="subtle"
                         size="xs"
-                        mt={4}
+                        leftSection={<IconExternalLink size={14} />}
                       >
                         查看原职位
                       </Button>
-                      <Button
-                        variant="light"
-                        size="xs"
-                        mt={4}
-                        leftSection={<IconListDetails size={14} />}
-                        onClick={async () => {
-                          try {
-                            await window.electronAPI?.saveTracker?.({
-                              job_listing_id: job.id,
-                              job_title: job.title,
-                              company: job.company,
-                              status: 'discovered',
-                              notes: '',
-                            });
-                            navigate('/tracker');
-                          } catch (err) {
-                            console.error('Failed to track job:', err);
-                          }
-                        }}
-                      >
-                        投递跟踪
-                      </Button>
-                    </Group>
-                  )}
+                    ) : (
+                      <Text size="xs" c="dimmed">无来源链接</Text>
+                    )}
+                    <Button
+                      variant="light"
+                      size="xs"
+                      leftSection={<IconListDetails size={14} />}
+                      onClick={async () => {
+                        try {
+                          await window.electronAPI?.saveTracker?.({
+                            job_listing_id: job.id,
+                            job_title: job.title,
+                            company: job.company,
+                            status: 'discovered',
+                            notes: '',
+                          });
+                          navigate('/tracker');
+                        } catch (err) {
+                          console.error('Failed to track job:', err);
+                        }
+                      }}
+                    >
+                      投递跟踪
+                    </Button>
+                  </Group>
                 </Stack>
               </Card>
             ))}

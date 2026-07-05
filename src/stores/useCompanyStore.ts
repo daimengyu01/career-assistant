@@ -28,8 +28,15 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
       set({ loading: false });
     }
   },
-  addCompany: (company) =>
-    set((state) => ({ companies: [company, ...state.companies] })),
+  addCompany: async (company) => {
+    set((state) => ({ companies: [company, ...state.companies] }));
+    try {
+      await window.electronAPI?.saveCompany?.(company);
+    } catch (error) {
+      console.error('Failed to persist company:', error);
+      throw error;
+    }
+  },
   updateCompany: async (id, updates) => {
     const current = get().companies.find((c) => c.id === id);
     if (!current) return;

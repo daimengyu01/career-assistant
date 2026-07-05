@@ -87,8 +87,21 @@ export default function ResumeUpload() {
         return;
       }
     } else {
-      // txt/md：直接读取
-      text = await f.text();
+      // txt/md：直接读取，带大小限制和错误处理
+      if (f.size > 10 * 1024 * 1024) {
+        setExtractError('文件过大（超过 10MB），请手动粘贴');
+        return;
+      }
+      try {
+        text = await f.text();
+      } catch (err: any) {
+        setExtractError(`文件读取失败：${err.message || '编码错误'}，请手动粘贴`);
+        return;
+      }
+      if (!text.trim()) {
+        setExtractError('文件内容为空，请手动粘贴');
+        return;
+      }
       setResumeText(text);
     }
 

@@ -100,6 +100,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save application:', error);
+      throw error;
     }
   },
   

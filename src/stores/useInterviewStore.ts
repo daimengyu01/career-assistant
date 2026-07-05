@@ -75,9 +75,10 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
   
   addStory: async (story) => {
     try {
-      const result = await window.electronAPI.saveInterviewStory(story);
+      const storyWithDefaults = { ...story, use_count: story.use_count ?? 0 };
+      const result = await window.electronAPI.saveInterviewStory(storyWithDefaults);
       const newStory: InterviewStory = {
-        ...story,
+        ...storyWithDefaults,
         id: (result as any).id || uuidv4(),
         created_at: new Date().toISOString(),
       };
@@ -86,6 +87,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save story:', error);
+      throw error;
     }
   },
   
@@ -136,6 +138,7 @@ export const useInterviewStore = create<InterviewState>((set, get) => ({
       }));
     } catch (error) {
       console.error('Failed to save question:', error);
+      throw error;
     }
   },
   
