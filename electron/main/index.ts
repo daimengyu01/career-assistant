@@ -14,6 +14,7 @@ import { registerTrackerHandlers } from './ipc/tracker';
 import { registerInterviewHandlers } from './ipc/interview';
 import { registerResumeHandlers } from './ipc/resume';
 import { registerScanHandlers } from './ipc/scan';
+import { registerFirecrawlHandlers } from './ipc/firecrawl';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -157,6 +158,7 @@ app.whenReady().then(async () => {
   registerInterviewHandlers();
   registerResumeHandlers();
   registerScanHandlers();
+  registerFirecrawlHandlers();
   createWindow();
 
   app.on('activate', () => {

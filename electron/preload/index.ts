@@ -57,6 +57,13 @@ export interface ElectronAPI {
   generateInterviewQuestions: (params: { jobTitle: string; company: string; jobDescription: string; count?: number }) => Promise<unknown[]>;
   analyzeCompany: (companyName: string, jobDescription?: string) => Promise<unknown>;
 
+  // Firecrawl
+  firecrawlSaveConfig: (config: { apiKey: string; endpoint?: string }) => Promise<{ success: boolean; error?: string }>;
+  firecrawlGetConfig: () => Promise<{ apiKey: string; endpoint: string; enabled: boolean }>;
+  firecrawlGetCredits: () => Promise<{ success: boolean; credits?: { remaining: number | string; total: number | string; used: number | string }; error?: string }>;
+  firecrawlSearch: (query: string, options?: { limit?: number }) => Promise<{ success: boolean; results: unknown[]; count: number; error?: string }>;
+  firecrawlScrape: (url: string) => Promise<{ success: boolean; markdown?: string; title?: string; url?: string; error?: string }>;
+
   // User
   getProfile: () => Promise<UserProfile | null>;
   saveProfile: (profile: UserProfile) => Promise<void>;
@@ -177,6 +184,13 @@ const electronAPI: ElectronAPI = {
   generateSTARStories: (params) => ipcRenderer.invoke('ai:generateSTARStories', params),
   generateInterviewQuestions: (params) => ipcRenderer.invoke('ai:generateInterviewQuestions', params),
   analyzeCompany: (companyName: string, jobDescription?: string) => ipcRenderer.invoke('ai:analyzeCompany', companyName, jobDescription),
+
+  // Firecrawl
+  firecrawlSaveConfig: (config: { apiKey: string; endpoint?: string }) => ipcRenderer.invoke('firecrawl:saveConfig', config),
+  firecrawlGetConfig: () => ipcRenderer.invoke('firecrawl:getConfig'),
+  firecrawlGetCredits: () => ipcRenderer.invoke('firecrawl:getCredits'),
+  firecrawlSearch: (query: string, options?: { limit?: number }) => ipcRenderer.invoke('firecrawl:search', query, options),
+  firecrawlScrape: (url: string) => ipcRenderer.invoke('firecrawl:scrape', url),
 
   getProfile: () => ipcRenderer.invoke('user:getProfile'),
   saveProfile: (profile) => ipcRenderer.invoke('user:saveProfile', profile),

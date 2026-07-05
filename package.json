@@ -19,6 +19,7 @@
     "@mantine/form": "^7.17.8",
     "@mantine/hooks": "^7.15.0",
     "@mantine/notifications": "^7.17.8",
+    "@mendable/firecrawl-js": "^4.29.2",
     "@tabler/icons-react": "^3.21.0",
     "axios": "^1.7.7",
     "date-fns": "^4.1.0",

@@ -1,7 +1,7 @@
 export interface DataSource {
   id: string;
   name: string;
-  type: 'bing' | 'serpapi' | 'custom';
+  type: 'bing' | 'serpapi' | 'custom' | 'firecrawl';
   config: {
     apiKey?: string;
     endpoint?: string;

@@ -54,7 +54,7 @@ interface CustomResult { title?: string; name?: string; url?: string; link?: str
 interface SearchSource {
   id: string;
   name: string;
-  type: 'bing' | 'serpapi' | 'custom';
+  type: 'bing' | 'serpapi' | 'custom' | 'firecrawl';
   config: {
     apiKey?: string;
     endpoint?: string;
@@ -64,6 +64,8 @@ interface SearchSource {
 
 interface Settings {
   searchSources: SearchSource[];
+  firecrawlApiKey?: string;
+  firecrawlEndpoint?: string;
 }
 
 const store = new Store<Settings>({
@@ -97,6 +99,12 @@ export function registerCrawlerHandlers() {
   });
 
   ipcMain.handle('crawler:searchJobs', async (_event, query: string) => {
+    // 优先检查 Firecrawl 是否配置
+    const fcApiKey = store.store.firecrawlApiKey;
+    if (fcApiKey) {
+      return searchWithFirecrawl(query);
+    }
+
     const source = getEnabledSearchSource();
 
     // 没有配置搜索源时，用AI智能生成匹配岗位
@@ -112,6 +120,9 @@ export function registerCrawlerHandlers() {
     }
     if (source.type === 'custom') {
       return searchCustom(source, query);
+    }
+    if (source.type === 'firecrawl') {
+      return searchWithFirecrawl(query);
     }
 
     throw new Error(`不支持的搜索源类型: ${source.type}`);
@@ -366,6 +377,58 @@ async function aiSearchJobs(query: string) {
   persist();
 
   return savedJobs;
+}
+
+/** 使用 Firecrawl 搜索职位 */
+async function searchWithFirecrawl(query: string) {
+  const apiKey = store.store.firecrawlApiKey;
+  if (!apiKey) throw new Error('未配置 Firecrawl API Key');
+
+  const endpoint = store.store.firecrawlEndpoint || 'https://api.firecrawl.dev';
+
+  // 使用 Firecrawl Search API
+  const response = await fetchWithTimeout(`${endpoint}/v1/search`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      query: `${query} 招聘`,
+      limit: 10,
+      scrapeOptions: { formats: ['markdown'] },
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Firecrawl 搜索失败: ${response.status} ${errText}`);
+  }
+
+  const data = await response.json() as { data?: any[]; success?: boolean };
+  const results = (data.data || []).map((item: any, index: number) => ({
+    id: `firecrawl-${Date.now()}-${index}`,
+    title: item.title || item.metadata?.title || '未知职位',
+    company: extractCompanyFromTitle(item.title || item.metadata?.title || ''),
+    location_city: '',
+    salary: '',
+    description: (item.markdown || item.content || '').slice(0, 300),
+    url: item.url || item.metadata?.sourceURL || '',
+    source: 'firecrawl',
+    collectedAt: new Date().toISOString(),
+  }));
+
+  return results;
+}
+
+/** 从标题中提取公司名 */
+function extractCompanyFromTitle(title: string): string {
+  const separators = [' - ', ' – ', ' — ', ' | ', ' @ ', '｜'];
+  for (const sep of separators) {
+    const parts = title.split(sep);
+    if (parts.length >= 2) return parts[parts.length - 1].trim();
+  }
+  return '未知公司';
 }
 
 async function searchBing(source: SearchSource, query: string) {

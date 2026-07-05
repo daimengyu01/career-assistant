@@ -16,7 +16,7 @@ import {
   LoadingOverlay,
 } from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
-import { IconArrowLeft, IconRobot, IconCheck, IconPlus, IconTrash, IconBolt, IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
+import { IconArrowLeft, IconRobot, IconCheck, IconPlus, IconTrash, IconBolt, IconAlertTriangle, IconInfoCircle, IconFlame, IconRefresh } from '@tabler/icons-react';
 import { reopenDisclaimer } from '../common/DisclaimerDialog';
 
 interface AiProvider {
@@ -57,6 +57,14 @@ const ApiKeySettings: React.FC = () => {
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
+
+  // Firecrawl 配置
+  const [fcApiKey, setFcApiKey] = useState('');
+  const [fcEndpoint, setFcEndpoint] = useState('');
+  const [fcCredits, setFcCredits] = useState<{ remaining: number | string; total: number | string; used: number | string } | null>(null);
+  const [fcLoading, setFcLoading] = useState(false);
+  const [fcTesting, setFcTesting] = useState(false);
+  const [fcTestResult, setFcTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -66,6 +74,7 @@ const ApiKeySettings: React.FC = () => {
 
   useEffect(() => {
     loadSettings();
+    loadFirecrawlConfig();
   }, []);
 
   useEffect(() => {
@@ -105,6 +114,54 @@ const ApiKeySettings: React.FC = () => {
       setError('加载配置失败：' + (err as Error).message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadFirecrawlConfig = async () => {
+    try {
+      if (window.electronAPI?.firecrawlGetConfig) {
+        const config = await window.electronAPI.firecrawlGetConfig();
+        if (config) {
+          setFcApiKey(config.apiKey || '');
+          setFcEndpoint(config.endpoint || '');
+          if (config.enabled) {
+            loadFirecrawlCredits();
+          }
+        }
+      }
+    } catch { /* ignore */ }
+  };
+
+  const loadFirecrawlCredits = async () => {
+    if (!window.electronAPI?.firecrawlGetCredits) return;
+    try {
+      const res = await window.electronAPI.firecrawlGetCredits();
+      if (res?.success && res.credits) {
+        setFcCredits(res.credits);
+      }
+    } catch { /* ignore */ }
+  };
+
+  const handleFcTest = async () => {
+    setFcTesting(true);
+    setFcTestResult(null);
+    try {
+      if (window.electronAPI?.firecrawlSaveConfig) {
+        await window.electronAPI.firecrawlSaveConfig({ apiKey: fcApiKey, endpoint: fcEndpoint });
+      }
+      if (window.electronAPI?.firecrawlGetCredits) {
+        const res = await window.electronAPI.firecrawlGetCredits();
+        if (res?.success) {
+          setFcTestResult({ ok: true, msg: '连接成功' });
+          if (res.credits) setFcCredits(res.credits);
+        } else {
+          setFcTestResult({ ok: false, msg: res?.error || '连接失败' });
+        }
+      }
+    } catch (err) {
+      setFcTestResult({ ok: false, msg: '连接失败：' + (err as Error).message });
+    } finally {
+      setFcTesting(false);
     }
   };
 
@@ -162,6 +219,10 @@ const ApiKeySettings: React.FC = () => {
       }
       if (window.electronAPI?.saveAIProviders) {
         await window.electronAPI.saveAIProviders(providers, activeProviderId);
+      }
+      // 保存 Firecrawl 配置
+      if (window.electronAPI?.firecrawlSaveConfig) {
+        await window.electronAPI.firecrawlSaveConfig({ apiKey: fcApiKey, endpoint: fcEndpoint });
       }
       setSaved(true);
       if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
@@ -362,6 +423,87 @@ const ApiKeySettings: React.FC = () => {
           );
         })}
       </Stack>
+
+      {/* Firecrawl 配置 */}
+      <Card withBorder shadow="sm" radius="md" padding="lg" mb="lg">
+        <Stack gap="md">
+          <Group gap="md" mb="xs">
+            <IconFlame size={24} color="orange" />
+            <div>
+              <Title order={4}>Firecrawl 配置（可选）</Title>
+              <Text size="sm" c="dimmed">
+                Firecrawl 是一个网页爬取 API，可将网页转为干净 Markdown。配置后可作为搜索源使用。
+                <Text component="a" href="https://firecrawl.dev" target="_blank" size="sm" c="blue" ml={4}>获取 API Key →</Text>
+              </Text>
+            </div>
+          </Group>
+
+          <PasswordInput
+            label="Firecrawl API Key"
+            placeholder="fc-xxxxxxxxxxxx"
+            value={fcApiKey}
+            onChange={(e) => setFcApiKey(e.currentTarget.value)}
+          />
+
+          <TextInput
+            label="自部署端点（可选）"
+            placeholder="https://your-firecrawl-instance.com"
+            value={fcEndpoint}
+            onChange={(e) => setFcEndpoint(e.currentTarget.value)}
+            description="如使用 Firecrawl 云服务，留空即可"
+          />
+
+          <Group justify="space-between">
+            <Group gap="xs">
+              <Button
+                variant="light"
+                leftSection={<IconBolt size={14} />}
+                loading={fcTesting}
+                disabled={!fcApiKey.trim()}
+                onClick={handleFcTest}
+              >
+                测试连接
+              </Button>
+              <Button
+                variant="subtle"
+                leftSection={<IconRefresh size={14} />}
+                disabled={!fcApiKey.trim()}
+                onClick={loadFirecrawlCredits}
+              >
+                刷新额度
+              </Button>
+            </Group>
+            <Text size="xs" c="dimmed">
+              {fcApiKey ? '✅ 已配置' : '⚪ 未配置（不影响其他功能）'}
+            </Text>
+          </Group>
+
+          {fcTestResult && (
+            <Alert color={fcTestResult.ok ? 'green' : 'red'} icon={<IconCheck size={16} />}>
+              {fcTestResult.msg}
+            </Alert>
+          )}
+
+          {fcCredits && (
+            <Card withBorder p="md" radius="md" bg="var(--mantine-color-orange-0)">
+              <Group justify="space-around">
+                <div style={{ textAlign: 'center' }}>
+                  <Text size="xl" fw={700} c="orange">{fcCredits.remaining}</Text>
+                  <Text size="xs" c="dimmed">剩余额度</Text>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <Text size="xl" fw={700} c="blue">{fcCredits.total}</Text>
+                  <Text size="xs" c="dimmed">总额度</Text>
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <Text size="xl" fw={700} c="red">{fcCredits.used}</Text>
+                  <Text size="xs" c="dimmed">已使用</Text>
+                </div>
+              </Group>
+            </Card>
+          )}
+        </Stack>
+      </Card>
 
       <Group justify="flex-end" mt="lg">
         <Button variant="default" onClick={() => navigate(-1)}>

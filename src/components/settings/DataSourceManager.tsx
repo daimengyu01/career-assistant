@@ -158,6 +158,7 @@ const DataSourceManager: React.FC = () => {
       case 'bing': return 'Bing 搜索';
       case 'serpapi': return 'SerpApi';
       case 'custom': return '自定义';
+      case 'firecrawl': return 'Firecrawl';
       default: return type;
     }
   };
@@ -167,6 +168,7 @@ const DataSourceManager: React.FC = () => {
       case 'bing': return 'blue';
       case 'serpapi': return 'green';
       case 'custom': return 'orange';
+      case 'firecrawl': return 'red';
       default: return 'gray';
     }
   };
@@ -314,6 +316,7 @@ const DataSourceManager: React.FC = () => {
                   label="类型"
                   placeholder="请选择类型"
                   data={[
+                    { value: 'firecrawl', label: 'Firecrawl（推荐）' },
                     { value: 'bing', label: 'Bing 搜索' },
                     { value: 'serpapi', label: 'SerpApi' },
                     { value: 'custom', label: '自定义' },
