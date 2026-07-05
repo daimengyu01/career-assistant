@@ -30,16 +30,19 @@ export default function ResumeUpload() {
   // 已保存的简历列表
   const [savedResumes, setSavedResumes] = useState<any[]>([]);
 
-  // 初始化：加载已有简历
+  // 初始化：加载已有简历和用户资料
   useEffect(() => {
-    loadExistingResume();
+    useUserStore.getState().loadFromBackend().then(() => {
+      loadExistingResume();
+    });
   }, []);
 
   const loadExistingResume = async () => {
     try {
-      // 加载用户资料中的简历文本
-      if (profile?.resumeText) {
-        setResumeText(profile.resumeText);
+      // 重新加载 profile 以获取最新简历文本
+      const latestProfile = useUserStore.getState().profile;
+      if (latestProfile?.resumeText) {
+        setResumeText(latestProfile.resumeText);
       }
       // 加载已保存的简历文件列表
       if (window.electronAPI?.getAllResumes) {
@@ -61,7 +64,14 @@ export default function ResumeUpload() {
 
     let text = '';
 
-    if (f.name.toLowerCase().endsWith('.pdf')) {
+    // 检查文件扩展名
+    const ext = f.name.toLowerCase().split('.').pop();
+    if (!['txt', 'md', 'markdown', 'pdf', 'text'].includes(ext || '')) {
+      setExtractError(`不支持 .${ext} 格式。请上传 PDF、txt 或 markdown 文件，或将内容复制粘贴到下方文本框。`);
+      return;
+    }
+
+    if (ext === 'pdf') {
       // PDF：先尝试 file.path，sandbox 模式下为空则用 arrayBuffer 发送到主进程
       const filePath = (f as any).path;
       try {
@@ -114,7 +124,7 @@ export default function ResumeUpload() {
   // AI 解析简历
   const doAIParse = async (text: string) => {
     if (!window.electronAPI?.parseResume) {
-      setParseError('AI 解析功能不可用，请检查 AI 配置');
+      setParseError('AI 解析功能不可用。请先在"设置 → AI 配置"中添加 AI 服务商和 API Key。');
       return;
     }
     setParsing(true);
@@ -137,7 +147,12 @@ export default function ResumeUpload() {
         resumeText: text,
       } as any);
     } catch (err: any) {
-      setParseError(`AI 解析失败：${err.message || err}`);
+      const msg = err.message || String(err);
+      if (msg.includes('尚未配置') || msg.includes('未配置') || msg.includes('API Key')) {
+        setParseError(`AI 配置不完整：${msg}。请先在"设置 → AI 配置"中添加 AI 服务商和 API Key。`);
+      } else {
+        setParseError(`AI 解析失败：${msg}`);
+      }
     } finally {
       setParsing(false);
     }

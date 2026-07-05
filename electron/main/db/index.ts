@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS companies (
   tags TEXT DEFAULT '[]',
   description TEXT,
   source TEXT DEFAULT 'manual',
+  url TEXT,
+  ai_analysis TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS assessment_results (
@@ -332,6 +334,17 @@ export async function initDatabase() {
     // 如果是新数据库，添加示例数据
     if (isNewDatabase) {
       addSampleData();
+    }
+    
+    // 迁移：为已有表添加新列（ALTER TABLE IF NOT EXISTS 不存在，用 try-catch 忽略重复）
+    const migrations = [
+      "ALTER TABLE companies ADD COLUMN url TEXT",
+      "ALTER TABLE companies ADD COLUMN ai_analysis TEXT",
+      "ALTER TABLE application_tracker ADD COLUMN job_title TEXT",
+      "ALTER TABLE application_tracker ADD COLUMN company TEXT",
+    ];
+    for (const stmt of migrations) {
+      try { (db as any).run(stmt); } catch { /* 列已存在，忽略 */ }
     }
     
     saveDatabase();

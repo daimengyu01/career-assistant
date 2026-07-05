@@ -11,13 +11,15 @@ export function registerTrackerHandlers() {
       const now = new Date().toISOString();
       
       executeRun(
-        `INSERT INTO application_tracker (id, job_listing_id, status, status_history, notes, follow_up_date, contact_person, contact_email, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO application_tracker (id, job_listing_id, job_title, company, status, status_history, notes, follow_up_date, contact_person, contact_email, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           data.job_listing_id,
+          data.job_title || null,
+          data.company || null,
           data.status || 'discovered',
-          JSON.stringify(data.status_history || []),
+          JSON.stringify(data.status_history || [{ status: data.status || 'discovered', timestamp: now, notes: '创建申请记录' }]),
           data.notes || null,
           data.follow_up_date || null,
           data.contact_person || null,
@@ -39,7 +41,7 @@ export function registerTrackerHandlers() {
   ipcMain.handle('tracker:getAll', async (_event, filters?: any) => {
     try {
       let sql = `
-        SELECT at.*, jl.title as job_title, jl.company, jl.salary, jl.location_city
+        SELECT at.*, COALESCE(at.job_title, jl.title) as job_title, COALESCE(at.company, jl.company) as company, jl.salary, jl.location_city
         FROM application_tracker at
         LEFT JOIN job_listings jl ON at.job_listing_id = jl.id
       `;

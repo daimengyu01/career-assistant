@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 import type { UserProfile } from '../types/user';
 
+const DEFAULT_PROFILE: UserProfile = {
+  id: 'default',
+  name: '求职者',
+  age: 22,
+  major: '',
+  personality: { mbti: null, extroversion: 50, openness: 50, conscientiousness: 50, agreeableness: 50, neuroticism: 50 },
+  interests: [],
+  riskPreference: 'balanced',
+};
+
 interface UserState {
   profile: UserProfile | null;
   setProfile: (profile: UserProfile) => void;
@@ -14,9 +24,10 @@ export const useUserStore = create<UserState>((set, get) => ({
   setProfile: (profile) => set({ profile }),
   updateProfile: async (updates) => {
     const current = get().profile;
-    if (!current) return;
+    // 如果 profile 为空，自动创建默认 profile
+    const base = current || { ...DEFAULT_PROFILE, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as UserProfile;
     const updated: UserProfile = {
-      ...current,
+      ...base,
       ...updates,
       updatedAt: new Date().toISOString(),
     };

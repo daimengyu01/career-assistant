@@ -27,7 +27,8 @@ function normalizeCompany(row: Record<string, unknown>) {
     tags: safeJsonParse<string[]>((r.tags as string) || '[]', []),
     description: r.description,
     source: r.source,
-    analysisResult: r.analysis_result ? safeJsonParse<unknown>(r.analysis_result as string, null) : null,
+    url: r.url || undefined,
+    aiAnalysis: r.ai_analysis ? safeJsonParse<unknown>(r.ai_analysis as string, undefined) : (r.analysis_result ? safeJsonParse<unknown>(r.analysis_result as string, undefined) : undefined),
     createdAt: r.created_at,
   };
 }
@@ -40,8 +41,8 @@ export function registerCompanyHandlers() {
       if (!data?.location?.city?.trim()) throw new Error('城市必填');
       const id = data.id || uuidv4();
       executeRun(
-        `INSERT OR REPLACE INTO companies (id, name, industry, scale, funding_stage, location_city, location_district, stability_score, promotion_clarity, tags, description, source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO companies (id, name, industry, scale, funding_stage, location_city, location_district, stability_score, promotion_clarity, tags, description, source, url, ai_analysis)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           data.name,
@@ -55,6 +56,8 @@ export function registerCompanyHandlers() {
           JSON.stringify(data.tags || []),
           data.description || null,
           data.source || 'manual',
+          data.url || null,
+          data.aiAnalysis ? JSON.stringify(data.aiAnalysis) : null,
         ]
       );
       persist();
