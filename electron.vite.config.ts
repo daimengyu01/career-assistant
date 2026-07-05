@@ -9,7 +9,7 @@ export default defineConfig({
         input: {
           index: path.resolve(__dirname, 'electron/main/index.ts'),
         },
-        external: ['@mendable/firecrawl-js', 'undici'],
+        external: ['@mendable/firecrawl-js', 'undici', 'pdfjs-dist'],
       },
     },
   },

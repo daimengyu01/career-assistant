@@ -10,8 +10,30 @@ async function getPdfjsLib() {
     try {
       pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
     } catch {
-      // fallback: 尝试主入口
       pdfjsLib = await import('pdfjs-dist');
+    }
+    // Electron 主进程不支持 Web Worker
+    // pdfjs-dist v4+ 会尝试加载 worker 文件，需要显式设置 workerSrc
+    if (pdfjsLib.GlobalWorkerOptions) {
+      // 尝试找到实际的 worker 文件路径
+      const candidates = [
+        'pdfjs-dist/legacy/build/pdf.worker.mjs',
+        'pdfjs-dist/build/pdf.worker.mjs',
+        'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
+      ];
+      let found = false;
+      for (const c of candidates) {
+        try {
+          const p = require.resolve(c);
+          pdfjsLib.GlobalWorkerOptions.workerSrc = p;
+          found = true;
+          break;
+        } catch { /* next candidate */ }
+      }
+      if (!found) {
+        // 最后手段：禁用 worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+      }
     }
   }
   return pdfjsLib;
@@ -20,7 +42,15 @@ async function getPdfjsLib() {
 async function extractPdfFromBuffer(buf: Buffer | Uint8Array) {
   const lib = await getPdfjsLib();
   const data = new Uint8Array(buf);
-  const doc = await lib.getDocument({ data, isEvalSupported: false, disableJavaScript: true }).promise;
+  // Electron 主进程不支持 Web Worker，强制使用主线程解析
+  const doc = await lib.getDocument({
+    data,
+    isEvalSupported: false,
+    disableJavaScript: true,
+    workerPort: null,        // 禁用 worker，使用主线程
+    useWorkerFetch: false,   // 禁用 worker 预取
+    isOffscreenCanvasSupported: false,
+  }).promise;
   let text = '';
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);

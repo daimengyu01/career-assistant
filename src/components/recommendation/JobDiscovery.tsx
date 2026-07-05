@@ -31,6 +31,7 @@ import {
   IconDeviceFloppy,
   IconX,
   IconListDetails,
+  IconExternalLink,
 } from '@tabler/icons-react';
 
 interface JobItem {
