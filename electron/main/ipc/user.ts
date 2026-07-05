@@ -27,9 +27,14 @@ async function getPdfjsLib() {
     //   globalThis.pdfjsWorker?.WorkerMessageHandler → 短路返回，不再走 import(workerSrc)
     if (!globalThis.pdfjsWorker) {
       try {
-        globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
+        // 使用 require.resolve 获取绝对路径，再用 file:// URL 通过 import() 加载
+        // 关键：import() 的参数是运行时变量，Vite 无法静态分析，不会打包成 chunk
+        const workerPath = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+        const { pathToFileURL } = require('url');
+        const workerUrl = pathToFileURL(workerPath).href;
+        globalThis.pdfjsWorker = await import(workerUrl);
       } catch (e) {
-        console.warn('load pdf.worker.mjs failed, will fallback to workerSrc:', e);
+        console.warn('load pdf.worker via globalThis failed, will fallback to workerSrc:', e);
       }
     }
 
@@ -37,7 +42,7 @@ async function getPdfjsLib() {
     // 若 globalThis.pdfjsWorker 注册成功则此分支不会被触发
     if (pdfjsLib.GlobalWorkerOptions) {
       try {
-        const { pathToFileURL } = await import('url');
+        const { pathToFileURL } = require('url');
         let workerPath: string;
         try {
           workerPath = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');

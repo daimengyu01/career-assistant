@@ -528,6 +528,32 @@ const ApiKeySettings: React.FC = () => {
               >
                 刷新额度
               </Button>
+              <Button
+                variant="subtle"
+                color="red"
+                leftSection={<IconTrash size={14} />}
+                disabled={!fcApiKey.trim()}
+                onClick={async () => {
+                  setFcApiKey('');
+                  setFcEndpoint('');
+                  setFcCredits(null);
+                  setFcTestResult(null);
+                  // 即时清除 Firecrawl 配置，不等"保存设置"
+                  try {
+                    if (window.electronAPI?.firecrawlSaveConfig) {
+                      await window.electronAPI.firecrawlSaveConfig({ apiKey: '', endpoint: '' });
+                    }
+                    await useSettingsStore.getState().loadFromBackend();
+                    setSaved(true);
+                    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+                    savedTimerRef.current = setTimeout(() => setSaved(false), 3000);
+                  } catch (err) {
+                    setError('清除 Firecrawl 配置失败：' + (err as Error).message);
+                  }
+                }}
+              >
+                清除配置
+              </Button>
             </Group>
             <Text size="xs" c="dimmed">
               {fcApiKey ? '✅ 已配置' : '⚪ 未配置（不影响其他功能）'}
