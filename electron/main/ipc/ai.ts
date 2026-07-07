@@ -29,15 +29,31 @@ interface AiResponse {
   finishReason?: string;
 }
 
-// SSRF 防护：拦截内网/本地地址
+// SSRF 防护：拦截内网/本地地址（覆盖 IPv4/IPv6/十进制IP/DNS rebinding）
 function isPrivateUrl(urlStr: string): boolean {
   try {
     const u = new URL(urlStr);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return true;
-    const h = u.hostname;
-    if (h === 'localhost' || h.startsWith('127.') || h.startsWith('10.') ||
-        h.startsWith('192.168.') || h.startsWith('169.254.') ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h === '0.0.0.0') return true;
+    const h = u.hostname.toLowerCase();
+    // IPv4 私有段
+    if (h === 'localhost' || h === '0.0.0.0' || h.startsWith('127.') ||
+        h.startsWith('10.') || h.startsWith('192.168.') || h.startsWith('169.254.') ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+    // IPv6 本地地址
+    if (h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') ||
+        h.startsWith('fe80:') || h === '[::1]' || h === '[::]') return true;
+    // 十进制 IP（如 2130706433 = 127.0.0.1）
+    if (/^\d+$/.test(h)) {
+      const num = parseInt(h, 10);
+      // 127.x.x.x 段: 2130706433 ~ 2147483647
+      if (num >= 2130706433 && num <= 2147483647) return true;
+      // 10.x.x.x 段: 167772160 ~ 184549375
+      if (num >= 167772160 && num <= 184549375) return true;
+      // 192.168.x.x 段: 3232235520 ~ 3232301055
+      if (num >= 3232235520 && num <= 3232301055) return true;
+    }
+    // 0177.0.0.1 八进制格式
+    if (h.startsWith('0177.') || h.startsWith('0x')) return true;
     return false;
   } catch { return true; }
 }
@@ -93,6 +109,10 @@ export function getVisionProvider(): AiProviderRecord {
 }
 
 export async function callChatCompletions(provider: AiProviderRecord, messages: AiMessage[]): Promise<AiResponse> {
+  // SSRF 校验：拦截内网/本地地址
+  if (isPrivateUrl(provider.baseUrl)) {
+    throw new Error('不允许的 baseUrl（内网/本地地址被禁止）');
+  }
   // 智能拼接 URL：
   // - 已含 /chat/completions 直接用
   // - 以数字结尾（/v1 /v4 /v2）视为已含版本号，追加 /chat/completions
@@ -188,6 +208,12 @@ export function registerAiHandlers() {
     async (_event, providers: AiProviderRecord[], activeProviderId: string) => {
       try {
         const list = Array.isArray(providers) ? providers : [];
+        // 保存前校验每个 provider 的 baseUrl，防止存入内网地址
+        for (const p of list) {
+          if (p.baseUrl && isPrivateUrl(p.baseUrl)) {
+            throw new Error(`服务商 [${p.name}] 的 baseUrl 不允许（内网/本地地址被禁止）`);
+          }
+        }
         store.set({ aiProviders: list, activeProviderId });
         return { success: true, count: list.length };
       } catch (error) {

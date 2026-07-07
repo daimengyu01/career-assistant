@@ -219,17 +219,31 @@ export const useResumeStore = create<ResumeState>((set, get) => ({
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
+        // 转义所有用户可控的插值点，防止 XSS
+        const escapedKeywords = (keywords || []).join(', ')
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const escapedJobDesc = (jobDescription || '')
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        // 转义模板 CSS，移除可能含 <script> 或 expression() 的危险内容
+        const safeCss = (template.css_styles || 'body{font-family:sans-serif;line-height:1.6;padding:40px;max-width:800px;margin:0 auto;}')
+          .replace(/<\/?script[^>]*>/gi, '')
+          .replace(/expression\s*\(/gi, 'expressionBlocked(');
+        // 转义模板 HTML，移除 script 标签
+        const safeTemplateHtml = (template.html_template || '<pre>{{content}}</pre>')
+          .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+          .replace(/\son\w+\s*=\s*"[^"]*"/gi, '')
+          .replace(/\son\w+\s*=\s*'[^']*'/gi, '');
         resumeContent = `<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8">
-    <style>${template.css_styles || 'body{font-family:sans-serif;line-height:1.6;padding:40px;max-width:800px;margin:0 auto;}'}</style>
+    <style>${safeCss}</style>
   </head>
   <body>
-    ${template.html_template
+    ${safeTemplateHtml
       .replace('{{content}}', `<pre style="white-space:pre-wrap;font-family:inherit;">${escapedContent}</pre>`)
-      .replace('{{keywords}}', (keywords || []).join(', '))
-      .replace('{{job_description}}', jobDescription || '')}
+      .replace('{{keywords}}', escapedKeywords)
+      .replace('{{job_description}}', escapedJobDesc)}
   </body>
 </html>`;
       } else {

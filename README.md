@@ -136,9 +136,11 @@ career-assistant/
 ## 🔐 数据隐私
 
 - 所有用户数据**存储在本地** SQLite 数据库
-- API Key 使用 **OS 密钥链加密**存储（不明文保存）
+- API Key 使用 **AES 加密**存储（electron-store，密钥由系统生成）
 - 简历、个人资料等敏感数据**不会上传到 GitHub**
 - AI 评估由用户自行控制（使用自己的 API Key）
+- CSP 防护：生产环境注入 Content-Security-Policy，限制脚本来源
+- SSRF 防护：AI 服务商 baseUrl 校验，禁止内网/本地地址
 
 ## 🔧 故障排查
 

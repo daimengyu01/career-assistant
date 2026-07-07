@@ -450,12 +450,38 @@ function saveDatabase() {
   fs.writeFileSync(dbPath, Buffer.from(data));
 }
 
+// 防抖持久化：合并 500ms 内的多次写操作，避免主进程频繁阻塞
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPersist = false;
+
 export function getDb() {
   if (!db) throw new Error('Database not initialized');
   return db as any;
 }
 
 export function persist() {
+  // 防抖：500ms 内多次调用只执行一次全量导出
+  if (persistTimer) {
+    pendingPersist = true;
+    return;
+  }
+  pendingPersist = true;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    if (pendingPersist) {
+      pendingPersist = false;
+      saveDatabase();
+    }
+  }, 500);
+}
+
+// 同步持久化（用于退出前强制写入）
+export function persistSync() {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  pendingPersist = false;
   saveDatabase();
 }
 

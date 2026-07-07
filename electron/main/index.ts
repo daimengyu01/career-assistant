@@ -1,7 +1,7 @@
-import { app, BrowserWindow, ipcMain, Menu, shell, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell, dialog, session } from 'electron';
 import path from 'path';
 import fs from 'fs';
-import { initDatabase, persist, closeDatabase } from './db/index';
+import { initDatabase, persist, persistSync, closeDatabase } from './db/index';
 import { registerAssessmentHandlers } from './ipc/assessment';
 import { registerCompanyHandlers } from './ipc/company';
 import { registerCrawlerHandlers } from './ipc/crawler';
@@ -144,6 +144,20 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  // 注入 CSP：限制脚本/样式来源，防止 XSS 执行任意代码
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [
+          isDev
+            ? "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5173; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://localhost:5173 ws://localhost:5173"
+            : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:"
+        ],
+      },
+    });
+  });
+
   createMenu();
   await initDatabase();
   registerAssessmentHandlers();
@@ -173,7 +187,7 @@ app.on('window-all-closed', () => {
 // 退出前持久化数据库并关闭连接
 app.on('before-quit', () => {
   try {
-    persist();
+    persistSync(); // 退出前同步强制写入
     closeDatabase();
   } catch (err) {
     console.error('退出持久化失败:', err);

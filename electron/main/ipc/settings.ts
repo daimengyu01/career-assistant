@@ -42,9 +42,40 @@ const SettingsSchema = z.object({
   searchSources: z.array(z.any()).optional(),
 }).passthrough();
 
+// 对 API Key 做掩码处理，仅返回前4后4字符
+function maskApiKey(key: string): string {
+  if (!key || key.length <= 8) return key ? '****' : '';
+  return `${key.slice(0, 4)}****${key.slice(-4)}`;
+}
+
+// 返回脱敏后的设置（密钥仅返回掩码，需要明文时通过专门接口获取）
+function getMaskedSettings() {
+  const raw = settingsStore.store;
+  const masked = { ...raw };
+  if (masked.aiProviders && Array.isArray(masked.aiProviders)) {
+    masked.aiProviders = masked.aiProviders.map((p: AiProviderRecord) => ({
+      ...p,
+      apiKey: maskApiKey(p.apiKey),
+    }));
+  }
+  if (masked.firecrawlApiKey) {
+    masked.firecrawlApiKey = maskApiKey(masked.firecrawlApiKey);
+  }
+  return masked;
+}
+
 export function registerSettingsHandlers() {
+  // 返回脱敏设置：API Key 仅返回掩码，防止渲染层 XSS 外泄密钥
   ipcMain.handle('settings:get', async () => {
-    return settingsStore.store;
+    return getMaskedSettings();
+  });
+
+  // 按需获取明文 API Key（仅限可信调用场景）
+  ipcMain.handle('settings:getApiKey', async (_event, providerId: string) => {
+    const providers = settingsStore.get('aiProviders') as AiProviderRecord[] | undefined;
+    const provider = providers?.find(p => p.id === providerId);
+    if (!provider) throw new Error('未找到指定的 AI 服务商');
+    return provider.apiKey;
   });
 
   ipcMain.handle('settings:save', async (_event, settings: unknown) => {

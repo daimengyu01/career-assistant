@@ -46,6 +46,8 @@ temp/
 
 # Build info
 *.tsbuildinfo
+build-output*.txt
+diagnostic.html
 
 # Personal user files
 resume.pdf
