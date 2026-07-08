@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>像素机甲对战 - Pixel Mecha Battle</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="game-container">
+    <div class="game-title">
+      <span class="title-pixel">像素机甲对战</span>
+      <span class="title-sub">PIXEL MECHA BATTLE</span>
+    </div>
+
+    <div class="game-wrapper">
+      <canvas id="gameCanvas" width="800" height="450"></canvas>
+
+      <div class="hud">
+        <div class="player-hud player1-hud">
+          <div class="player-label">P1 - 蓝鹰</div>
+          <div class="hp-bar-container">
+            <div class="hp-bar hp-bar-p1" id="hpBar1"></div>
+            <span class="hp-text" id="hpText1">100</span>
+          </div>
+          <div class="energy-bar-container">
+            <div class="energy-bar" id="energyBar1"></div>
+          </div>
+          <div class="status-icons">
+            <span class="status-icon" id="defenseIcon1">🛡</span>
+          </div>
+        </div>
+
+        <div class="timer-hud">
+          <span class="timer-text" id="timerText">99</span>
+        </div>
+
+        <div class="player-hud player2-hud">
+          <div class="player-label">P2 - 红虎</div>
+          <div class="hp-bar-container">
+            <div class="hp-bar hp-bar-p2" id="hpBar2"></div>
+            <span class="hp-text" id="hpText2">100</span>
+          </div>
+          <div class="energy-bar-container">
+            <div class="energy-bar" id="energyBar2"></div>
+          </div>
+          <div class="status-icons">
+            <span class="status-icon" id="defenseIcon2">🛡</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="startScreen">
+        <div class="overlay-content">
+          <h2 class="overlay-title">⚔ 准备战斗 ⚔</h2>
+          <div class="controls-info">
+            <div class="controls-col">
+              <h3>玩家 1 (蓝鹰)</h3>
+              <p><span class="key">W</span> 跳跃</p>
+              <p><span class="key">A</span> 左移</p>
+              <p><span class="key">D</span> 右移</p>
+              <p><span class="key">F</span> 攻击</p>
+              <p><span class="key">G</span> 防御</p>
+            </div>
+            <div class="vs-divider">VS</div>
+            <div class="controls-col">
+              <h3>玩家 2 (红虎)</h3>
+              <p><span class="key">↑</span> 跳跃</p>
+              <p><span class="key">←</span> 左移</p>
+              <p><span class="key">→</span> 右移</p>
+              <p><span class="key">/</span> 攻击</p>
+              <p><span class="key">.</span> 防御</p>
+            </div>
+          </div>
+          <button class="start-btn" id="startBtn">开始战斗</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="endScreen">
+        <div class="overlay-content">
+          <h2 class="overlay-title" id="winnerText">胜利！</h2>
+          <p class="overlay-sub" id="winSubText"></p>
+          <button class="start-btn" id="restartBtn">再来一局</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="game-footer">
+      <span>💡 提示：攻击消耗能量，防御减少伤害，能量会自动恢复</span>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
