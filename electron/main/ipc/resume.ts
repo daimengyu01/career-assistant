@@ -4,15 +4,18 @@ import { queryAll, queryOne, executeRun, persist, safeJsonParse } from '../db';
 
 // 简历相关IPC处理
 export function registerResumeHandlers() {
-  // 保存简历模板
+  // 保存简历模板（upsert：尊重传入 id；冲突时保留 created_at）
   ipcMain.handle('resume:saveTemplate', async (_event, data: any) => {
     try {
-      const id = uuidv4();
+      const id = data.id || uuidv4();
       const now = new Date().toISOString();
-      
+
       executeRun(
         `INSERT INTO resume_templates (id, name, description, html_template, css_styles, is_default, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name=excluded.name, description=excluded.description, html_template=excluded.html_template,
+           css_styles=excluded.css_styles, is_default=excluded.is_default`,
         [
           id,
           data.name,
@@ -124,15 +127,18 @@ export function registerResumeHandlers() {
     }
   });
 
-  // 保存生成的简历
+  // 保存生成的简历（upsert：尊重传入 id；冲突时保留 created_at）
   ipcMain.handle('resume:saveGenerated', async (_event, data: any) => {
     try {
-      const id = uuidv4();
+      const id = data.id || uuidv4();
       const now = new Date().toISOString();
-      
+
       executeRun(
         `INSERT INTO generated_resumes (id, user_id, job_listing_id, template_id, resume_content, pdf_path, keywords_injected, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           user_id=excluded.user_id, job_listing_id=excluded.job_listing_id, template_id=excluded.template_id,
+           resume_content=excluded.resume_content, pdf_path=excluded.pdf_path, keywords_injected=excluded.keywords_injected`,
         [
           id,
           data.user_id,

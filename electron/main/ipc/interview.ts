@@ -4,15 +4,19 @@ import { queryAll, queryOne, executeRun, persist, safeJsonParse } from '../db';
 
 // 面试准备相关IPC处理
 export function registerInterviewHandlers() {
-  // 保存面试故事
+  // 保存面试故事（upsert：尊重传入 id；冲突时保留 use_count/last_used_at/created_at）
   ipcMain.handle('interview:saveStory', async (_event, data: any) => {
     try {
-      const id = uuidv4();
+      const id = data.id || uuidv4();
       const now = new Date().toISOString();
-      
+
       executeRun(
         `INSERT INTO interview_stories (id, title, competency, situation, task, action, result, reflection, tags, use_count, last_used_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title=excluded.title, competency=excluded.competency, situation=excluded.situation,
+           task=excluded.task, action=excluded.action, result=excluded.result,
+           reflection=excluded.reflection, tags=excluded.tags`,
         [
           id,
           data.title,
@@ -181,14 +185,14 @@ export function registerInterviewHandlers() {
     }
   });
 
-  // 保存面试问题
+  // 保存面试问题（upsert：尊重传入 id）
   ipcMain.handle('interview:saveQuestion', async (_event, data: any) => {
     try {
-      const id = uuidv4();
+      const id = data.id || uuidv4();
       const now = new Date().toISOString();
-      
+
       executeRun(
-        `INSERT INTO interview_questions (id, job_listing_id, question_text, question_type, suggested_story_id, user_answer, ai_feedback, created_at)
+        `INSERT OR REPLACE INTO interview_questions (id, job_listing_id, question_text, question_type, suggested_story_id, user_answer, ai_feedback, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,

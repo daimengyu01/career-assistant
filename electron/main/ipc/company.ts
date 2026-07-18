@@ -158,20 +158,28 @@ export function registerCompanyHandlers() {
           regional * weights.regional
       );
 
+      // 统一返回 0-100 量纲（与数据库 stability_score 列及 ai:analyzeCompany 一致）
+      const to100 = (v: number) => Math.round((v / 15) * 100);
+      const stability100 = to100(stability);
+      const promotion100 = to100(promotion);
+      const industry100 = to100(industryScore);
+      const regional100 = to100(regional);
+      const overall100 = to100(overall);
+
       const reasons: string[] = [
-        `稳定性评分 ${stability}/15：${stabilityReason(fundingStage)}`,
-        `晋升清晰度评分 ${promotion}/15：${promotionReason(scale)}`,
-        `行业前景评分 ${industryScore}/15：${industryReason(industry)}`,
-        `地域发展评分 ${regional}/15：${regionalReason(city)}`,
-        `综合评分 ${overall}/15（加权平均：稳定性 30%、晋升清晰度 25%、行业前景 25%、地域发展 20%）`,
+        `稳定性评分 ${stability100}/100：${stabilityReason(fundingStage)}`,
+        `晋升清晰度评分 ${promotion100}/100：${promotionReason(scale)}`,
+        `行业前景评分 ${industry100}/100：${industryReason(industry)}`,
+        `地域发展评分 ${regional100}/100：${regionalReason(city)}`,
+        `综合评分 ${overall100}/100（加权平均：稳定性 30%、晋升清晰度 25%、行业前景 25%、地域发展 20%）`,
       ];
 
       const scores = {
-        stability,
-        promotion,
-        industry: industryScore,
-        regional,
-        overall,
+        stability: stability100,
+        promotion: promotion100,
+        industry: industry100,
+        regional: regional100,
+        overall: overall100,
       };
 
       const analysisResult = JSON.stringify({

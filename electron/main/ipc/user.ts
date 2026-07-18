@@ -89,7 +89,7 @@ async function extractPdfFromBuffer(buf: Buffer | Uint8Array) {
 /**
  * 用户档案与简历 IPC 处理器
  *
- * 字段映射说明（任务描述字段 -> 实际 schema.sql 列）：
+ * 字段映射说明（任务描述字段 -> 实际 db/index.ts 内联 SCHEMA_SQL 列）：
  *   school          -> education
  *   mbti_type/mbti  -> personality_mbti
  *   interests       -> interests（数组会被 JSON.stringify）

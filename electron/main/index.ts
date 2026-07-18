@@ -18,12 +18,26 @@ import { registerFirecrawlHandlers } from './ipc/firecrawl';
 
 let mainWindow: BrowserWindow | null = null;
 
-// 全局异常处理：防止进程静默崩溃
+// 全局异常处理：写日志文件 + 控制台，防止进程静默崩溃且便于生产定位
+function writeCrashLog(type: string, err: unknown) {
+  console.error(`${type}:`, err);
+  try {
+    const logDir = path.join(app.getPath('userData'), 'logs');
+    if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, 'crash.log');
+    const time = new Date().toISOString();
+    const msg = err instanceof Error ? `${err.message}\n${err.stack || ''}` : String(err);
+    fs.appendFileSync(logFile, `[${time}] ${type}: ${msg}\n`, 'utf8');
+  } catch {
+    // 写日志本身失败则忽略，避免循环崩溃
+  }
+}
+
 process.on('uncaughtException', (err) => {
-  console.error('uncaughtException:', err);
+  writeCrashLog('uncaughtException', err);
 });
 process.on('unhandledRejection', (err) => {
-  console.error('unhandledRejection:', err);
+  writeCrashLog('unhandledRejection', err);
 });
 
 // 单实例锁：防止多开导致数据库冲突

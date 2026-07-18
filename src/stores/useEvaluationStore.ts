@@ -126,7 +126,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
   evaluateJob: async (job, profile, cv) => {
     try {
       const result = await evaluationEngine.evaluateJob(job, profile, cv);
-      get().addEvaluation(result);
+      await get().addEvaluation(result); // 显式 await，避免后续 getRecommendedJobs 读到未更新的内存态
       return result;
     } catch (error) {
       console.error('Evaluation failed:', error);
@@ -165,8 +165,11 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
         evaluations: [...results, ...state.evaluations],
       }));
       
-      // 持久化每个评估结果到后端
+      // 持久化每个评估结果到后端（跳过 batchEvaluate 插入的失败占位结果，避免污染统计）
       for (const result of results) {
+        if (typeof result.id === 'string' && result.id.startsWith('eval-failed-')) {
+          continue;
+        }
         try {
           await window.electronAPI.saveEvaluation(result);
         } catch (persistErr) {

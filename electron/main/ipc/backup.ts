@@ -2,7 +2,7 @@ import { ipcMain, dialog } from 'electron';
 import { getDb, persist, queryAll, executeRun, safeJsonParse } from '../db/index';
 import fs from 'fs';
 
-// 所有实际存在的表（与 schema.sql 对应）
+// 所有实际存在的表（与 db/index.ts 内联 SCHEMA_SQL 对应）
 const ALL_TABLES = [
   'user_profiles', 'resumes', 'companies', 'assessment_results',
   'recommendations', 'job_listings', 'data_sources',

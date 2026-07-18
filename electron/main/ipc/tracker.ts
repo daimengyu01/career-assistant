@@ -4,14 +4,14 @@ import { queryAll, queryOne, executeRun, persist } from '../db';
 
 // 申请跟踪相关IPC处理
 export function registerTrackerHandlers() {
-  // 保存申请记录
+  // 保存申请记录（upsert：尊重传入 id，便于幂等更新；未传 id 则新建）
   ipcMain.handle('tracker:save', async (_event, data: any) => {
     try {
-      const id = uuidv4();
+      const id = data.id || uuidv4();
       const now = new Date().toISOString();
-      
+
       executeRun(
-        `INSERT INTO application_tracker (id, job_listing_id, job_title, company, status, status_history, notes, follow_up_date, contact_person, contact_email, created_at, updated_at)
+        `INSERT OR REPLACE INTO application_tracker (id, job_listing_id, job_title, company, status, status_history, notes, follow_up_date, contact_person, contact_email, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
@@ -153,7 +153,27 @@ export function registerTrackerHandlers() {
         fields.push('contact_email = ?');
         params.push(updates.contact_email);
       }
-      
+
+      if (updates.status !== undefined) {
+        fields.push('status = ?');
+        params.push(updates.status);
+      }
+
+      if (updates.job_title !== undefined) {
+        fields.push('job_title = ?');
+        params.push(updates.job_title);
+      }
+
+      if (updates.company !== undefined) {
+        fields.push('company = ?');
+        params.push(updates.company);
+      }
+
+      if (updates.status_history !== undefined) {
+        fields.push('status_history = ?');
+        params.push(JSON.stringify(updates.status_history));
+      }
+
       fields.push('updated_at = ?');
       params.push(now);
       params.push(id);
